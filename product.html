@@ -687,6 +687,97 @@
     </div>
     
     <script>
+        // Product JSON-LD for /product.html?handle= and clean /product/<handle> URLs.
+        // Catalog mpn comes from products.json. No barcode, so no gtin field.
+        // Image stays on the static product pages only.
+        function slatesafeProductJsonLd(product) {
+            if (!product || typeof product.sku !== 'string' || typeof product.mpn !== 'string') {
+                return null;
+            }
+            const url = typeof product.url === 'string' && product.url
+                ? product.url
+                : 'https://slatesafe.com/product/' + product.handle + '/';
+            const existingBrand = product.brand;
+            const brand = existingBrand
+                && existingBrand['@type'] === 'Brand'
+                && existingBrand.name === 'SlateSafe'
+                ? existingBrand
+                : { '@type': 'Brand', name: 'SlateSafe' };
+            const ld = {
+                '@context': 'https://schema.org/',
+                '@type': 'Product',
+                name: product.title,
+                sku: product.sku,
+                mpn: product.mpn,
+                brand: brand,
+                url: url
+            };
+            if (typeof product.description === 'string' && product.description) {
+                ld.description = product.description;
+            }
+            const price = Number(product.price);
+            const shippingValue = product.category === 'cables'
+                ? 5.75
+                : (product.category === 'enclosures' ? 0 : null);
+            if (Number.isFinite(price) && shippingValue !== null) {
+                ld.offers = {
+                    '@type': 'Offer',
+                    url: url,
+                    priceCurrency: 'USD',
+                    price: price.toFixed(2),
+                    availability: 'https://schema.org/InStock',
+                    shippingDetails: {
+                        '@type': 'OfferShippingDetails',
+                        name: 'USPS Ground',
+                        shippingRate: {
+                            '@type': 'MonetaryAmount',
+                            value: shippingValue,
+                            currency: 'USD'
+                        },
+                        shippingDestination: {
+                            '@type': 'DefinedRegion',
+                            addressCountry: 'US'
+                        },
+                        deliveryTime: {
+                            '@type': 'ShippingDeliveryTime',
+                            handlingTime: {
+                                '@type': 'QuantitativeValue',
+                                minValue: 1,
+                                maxValue: 2,
+                                unitCode: 'DAY'
+                            },
+                            transitTime: {
+                                '@type': 'QuantitativeValue',
+                                minValue: 3,
+                                maxValue: 5,
+                                unitCode: 'DAY'
+                            }
+                        }
+                    },
+                    hasMerchantReturnPolicy: {
+                        '@id': 'https://slatesafe.com/#merchant-return-policy'
+                    }
+                };
+            }
+            return ld;
+        }
+
+        function writeProductJsonLd(product) {
+            const data = slatesafeProductJsonLd(product);
+            if (!data || typeof document === 'undefined' || !document.head) return;
+            let script = document.getElementById('product-jsonld');
+            if (!script) {
+                script = document.createElement('script');
+                script.type = 'application/ld+json';
+                script.id = 'product-jsonld';
+                document.head.appendChild(script);
+            }
+            script.textContent = JSON.stringify(data, null, 4);
+            if (typeof window !== 'undefined' && typeof window.slatesafeRefreshProductJsonLd === 'function') {
+                window.slatesafeRefreshProductJsonLd();
+            }
+        }
+
         function productPage() {
             return {
                 loading: true,
@@ -740,6 +831,7 @@
                         }
 
                         this.productData = details;
+                        writeProductJsonLd(productInJson);
                         this.initializeSelectedVariant();
                         this.keyFeatures = productInJson.keyFeatures || [];
                         this.specifications = productInJson.specifications || {};
