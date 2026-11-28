@@ -117,6 +117,7 @@
     </script>
     <script src="/checkout-config.js"></script>
     <script src="/cart.js"></script>
+    <script type="module" src="/shipping-notice-ui.js"></script>
 </head>
 <body class="bg-white dark:bg-matte-black text-gray-900 dark:text-gray-100 font-sans antialiased">
     <div class="fixed top-20 right-4 z-50 space-y-2" style="z-index: 70" x-data role="status" aria-live="polite">
@@ -407,6 +408,7 @@
                             class="w-full py-4 bg-brand-orange hover:bg-brand-orange/90 text-white font-bold text-lg rounded-lg transition-colors shadow-lg">
                         Buy
                     </button>
+                    <p data-shipping-notice="pdp" hidden class="text-center text-sm font-semibold text-gray-900 dark:text-white mt-4"></p>
                     <button type="button"
                             @click="addToCart()"
                             :disabled="addingToCart"
@@ -502,6 +504,7 @@
                     <span class="text-lg font-semibold text-gray-900 dark:text-white">Subtotal:</span>
                     <span class="text-xl font-bold text-brand-orange" x-text="'$' + $store.cart.total.toFixed(2)"></span>
                 </div>
+                <p data-shipping-notice="cart" hidden class="text-sm font-medium leading-snug text-gray-900 dark:text-white mb-4"></p>
                 <button type="button" @click="$store.cart.checkout()" :disabled="$store.cart.checkoutBusy" class="block w-full py-4 bg-brand-orange hover:bg-brand-orange/90 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-lg rounded-lg transition-colors text-center">Checkout</button>
                 <p class="text-center text-gray-600 dark:text-gray-400 text-xs mt-3">United States shipping only. Sales tax is calculated at checkout.</p>
                 <p x-show="$store.cart.sessionCheckout" x-cloak class="text-center text-gray-600 dark:text-gray-400 text-xs mt-2">Free shipping when your order includes the kit.</p>

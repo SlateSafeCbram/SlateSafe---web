@@ -30,6 +30,7 @@
     <script src="analytics.js"></script>
     <script src="checkout-config.js"></script>
     <script src="cart.js"></script>
+    <script type="module" src="/shipping-notice-ui.js"></script>
 </head>
 <body class="bg-white dark:bg-matte-black text-gray-900 dark:text-gray-100 font-sans antialiased">
     
@@ -163,6 +164,9 @@
             <h3 class="text-2xl font-semibold mt-10 mb-4 text-gray-900 dark:text-white">Order Processing</h3>
             <p class="text-gray-700 dark:text-gray-300">
                 All orders are processed and prepared for shipment within <strong>1-2 business days</strong> (Monday-Friday, excluding major holidays). Orders placed after 12:00 PM EST will begin processing on the next business day.
+            </p>
+            <p class="text-gray-700 dark:text-gray-300 mt-4">
+                During our holiday break (Dec 24 to Jan 2), orders ship starting January 3.
             </p>
             
             <hr class="my-8 border-gray-200 dark:border-gray-800">
@@ -362,6 +366,7 @@
                     <span class="text-lg font-semibold text-gray-900 dark:text-white">Subtotal:</span>
                     <span class="text-xl font-bold text-brand-orange" x-text="'$' + $store.cart.total.toFixed(2)"></span>
                 </div>
+                <p data-shipping-notice="cart" hidden class="text-sm font-medium leading-snug text-gray-900 dark:text-white mb-4"></p>
                 <button type="button"
                         @click="$store.cart.checkout()"
                         :disabled="$store.cart.checkoutBusy"

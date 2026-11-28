@@ -1,5 +1,23 @@
 {
-  "subject": "",
-  "description": ""
+  "version": 2,
+  "timezone": "America/New_York",
+  "windows": [
+    {
+      "id": "christmas-2026",
+      "noticeStart": "2026-12-14T00:00",
+      "orderCutoff": "2026-12-24T00:00",
+      "pauseStart": "2026-12-27T00:00",
+      "resumeAt": "2027-01-03T00:00",
+      "lastShipDate": "2026-12-26",
+      "backlogCleared": false,
+      "backlogDays": 0,
+      "capShipByAtLastShipDate": false,
+      "messages": {
+        "announced": "Order by Dec 23 to ship before our holiday break. Orders placed Dec 24 to Jan 2 ship starting January 3.",
+        "paused": "Holiday break: orders placed Dec 24 to Jan 2 ship starting January 3, in the order received. Questions: support@slatesafe.com.",
+        "backlog": "Orders from the holiday break are shipping now, in the order received.",
+        "pdp": "Ships starting January 3 (holiday break)."
+      }
+    }
+  ]
 }
-

@@ -53,6 +53,7 @@
     <script src="url-router.js"></script>
     <script src="checkout-config.js"></script>
     <script src="cart.js"></script>
+    <script type="module" src="/shipping-notice-ui.js"></script>
     
     <!-- Products Page Component -->
     <script>
@@ -427,6 +428,7 @@
                     <span class="text-lg font-semibold text-gray-900 dark:text-white">Subtotal:</span>
                     <span class="text-xl font-bold text-brand-orange" x-text="'$' + $store.cart.total.toFixed(2)"></span>
                 </div>
+                <p data-shipping-notice="cart" hidden class="text-sm font-medium leading-snug text-gray-900 dark:text-white mb-4"></p>
                 <button type="button"
                         @click="$store.cart.checkout()"
                         :disabled="$store.cart.checkoutBusy"

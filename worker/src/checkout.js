@@ -1,6 +1,8 @@
 // Checkout Session request checks. Web APIs only, so the same module
 // runs in a Worker and under Node's test runner.
 
+import { evaluateShippingNotice } from '../../shipping-notice.js';
+
 export const ALLOWED_ORIGINS = new Set([
     'https://slatesafe.com',
     'https://www.slatesafe.com'
@@ -24,6 +26,55 @@ export const CLIENT_ERROR = 'Unable to start checkout.';
 export const SUCCESS_URL = 'https://slatesafe.com/order-complete.html?session_id={CHECKOUT_SESSION_ID}';
 export const BUY_SUCCESS_URL = `${SUCCESS_URL}&src=buy`;
 export const CANCEL_URL = 'https://slatesafe.com/';
+export const SHIPPING_NOTICE_URL = 'https://slatesafe.com/shipping-notice.json';
+export const SHIPPING_NOTICE_CACHE_MS = 60000;
+export const SHIPPING_NOTICE_TIMEOUT_MS = 2000;
+export const CUSTOM_TEXT_MAX = 500;
+
+let shippingNoticeCache = null;
+
+export function resetShippingNoticeCache() {
+    shippingNoticeCache = null;
+}
+
+// Live JSON from the site. A short isolate cache keeps checkout from
+// refetching every request. Failures throw so the caller can fail open.
+export async function loadShippingNotice(fetchImpl = globalThis.fetch, nowMs = Date.now()) {
+    if (shippingNoticeCache && nowMs < shippingNoticeCache.expires) {
+        return shippingNoticeCache.config;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SHIPPING_NOTICE_TIMEOUT_MS);
+    try {
+        const response = await fetchImpl(SHIPPING_NOTICE_URL, {
+            cache: 'no-store',
+            signal: controller.signal
+        });
+        if (!response || response.ok !== true) {
+            throw new Error('shipping_notice_unavailable');
+        }
+        const config = await response.json();
+        shippingNoticeCache = { config, expires: nowMs + SHIPPING_NOTICE_CACHE_MS };
+        return config;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+export function applyShippingNotice(params, evaluation) {
+    if (!evaluation || evaluation.state === 'none' || !evaluation.window) return params;
+    const id = evaluation.window.id;
+    if (typeof id !== 'string' || !id) return params;
+    params.metadata.shipping_notice_id = id.slice(0, CUSTOM_TEXT_MAX);
+    params.metadata.shipping_notice_state = String(evaluation.state).slice(0, CUSTOM_TEXT_MAX);
+    const message = typeof evaluation.message === 'string' ? evaluation.message.trim() : '';
+    if (message) {
+        params.custom_text = {
+            submit: { message: message.slice(0, CUSTOM_TEXT_MAX) }
+        };
+    }
+    return params;
+}
 
 function clientIp(request) {
     const connecting = request.headers.get('cf-connecting-ip');
@@ -133,6 +184,29 @@ export async function idempotencyKeyFor(origin, items, requested) {
     return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// Stripe rejects a reused key whose parameters changed. The notice is part
+// of the key, so a later state is a new request and an identical retry still matches.
+export const STRIPE_IDEMPOTENCY_KEY_MAX = 255;
+
+function noticeKeyPart(evaluation) {
+    const state = evaluation && evaluation.state;
+    const id = evaluation && evaluation.window && evaluation.window.id;
+    if (state && state !== 'none' && typeof id === 'string' && id) {
+        return { id, state: String(state) };
+    }
+    return { id: 'none', state: 'none' };
+}
+
+export async function stripeIdempotencyKey(clientKey, evaluation) {
+    const part = noticeKeyPart(evaluation);
+    const composed = `${clientKey}:${part.id}:${part.state}`;
+    if (composed.length <= STRIPE_IDEMPOTENCY_KEY_MAX) return composed;
+    const hash = await sha256Bytes(`${part.id}:${part.state}`);
+    const digest = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const room = STRIPE_IDEMPOTENCY_KEY_MAX - digest.length - 1;
+    return `${String(clientKey).slice(0, room)}:${digest}`;
+}
+
 export function checkoutSource(url) {
     try {
         return new URL(url).searchParams.get('src') === 'buy' ? 'buy' : 'cart';
@@ -171,6 +245,12 @@ export async function sessionParams(items, env, idempotencyKey, source) {
         },
         integration_identifier: `slatesafe-cart-${await integrationSuffix(idempotencyKey)}`
     };
+}
+
+export async function sessionParamsWithNotice(items, env, idempotencyKey, source, evaluation) {
+    const params = await sessionParams(items, env, idempotencyKey, source);
+    if (!params) return null;
+    return applyShippingNotice(params, evaluation);
 }
 
 async function readRawBody(request) {
@@ -222,6 +302,8 @@ async function checkRateLimit(env, request) {
 
 export function createCheckoutHandler(deps) {
     const getStripe = deps.getStripe;
+    const fetchNotice = deps.fetchNotice;
+    const now = deps.now;
 
     return async function handler(request, env) {
         const origin = request.headers.get('origin') || '';
@@ -268,10 +350,27 @@ export function createCheckoutHandler(deps) {
         if (!items) return fail(400, origin);
 
         const requestedKey = request.headers.get('idempotency-key') || '';
-        const idempotencyKey = await idempotencyKeyFor(origin, items, requestedKey);
-        if (!idempotencyKey) return fail(400, origin);
+        const clientKey = await idempotencyKeyFor(origin, items, requestedKey);
+        if (!clientKey) return fail(400, origin);
 
-        const params = await sessionParams(items, env, idempotencyKey, checkoutSource(request.url));
+        // Page preview query is ignored. Checkout always uses the real clock.
+        let evaluation;
+        try {
+            const noticeConfig = fetchNotice ? await fetchNotice() : await loadShippingNotice();
+            const clock = typeof now === 'function' ? now() : new Date();
+            evaluation = evaluateShippingNotice(noticeConfig, clock);
+        } catch (error) {
+            evaluation = evaluateShippingNotice(null, new Date());
+        }
+
+        const idempotencyKey = await stripeIdempotencyKey(clientKey, evaluation);
+        const params = await sessionParamsWithNotice(
+            items,
+            env,
+            idempotencyKey,
+            checkoutSource(request.url),
+            evaluation
+        );
         if (!params) {
             console.error('checkout_misconfigured');
             return fail(500, origin);
