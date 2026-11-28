@@ -591,3 +591,19 @@ test('loadShippingNotice uses a short cache and does not cache a failed fetch', 
     assert.equal(calls, 3);
     resetShippingNoticeCache();
 });
+
+test('loadShippingNotice aborts a stalled fetch and does not cache it', async () => {
+    resetShippingNoticeCache();
+    let calls = 0;
+    const stalled = (url, init) => new Promise((resolve, reject) => {
+        calls += 1;
+        assert.equal(url, SHIPPING_NOTICE_URL);
+        init.signal.addEventListener('abort', () => {
+            reject(init.signal.reason || new Error('aborted'));
+        });
+    });
+    await assert.rejects(() => loadShippingNotice(stalled, 0));
+    await assert.rejects(() => loadShippingNotice(stalled, 1000));
+    assert.equal(calls, 2);
+    resetShippingNoticeCache();
+});

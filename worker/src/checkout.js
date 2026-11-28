@@ -28,6 +28,7 @@ export const BUY_SUCCESS_URL = `${SUCCESS_URL}&src=buy`;
 export const CANCEL_URL = 'https://slatesafe.com/';
 export const SHIPPING_NOTICE_URL = 'https://slatesafe.com/shipping-notice.json';
 export const SHIPPING_NOTICE_CACHE_MS = 60000;
+export const SHIPPING_NOTICE_TIMEOUT_MS = 2000;
 export const CUSTOM_TEXT_MAX = 500;
 
 let shippingNoticeCache = null;
@@ -42,13 +43,22 @@ export async function loadShippingNotice(fetchImpl = globalThis.fetch, nowMs = D
     if (shippingNoticeCache && nowMs < shippingNoticeCache.expires) {
         return shippingNoticeCache.config;
     }
-    const response = await fetchImpl(SHIPPING_NOTICE_URL, { cache: 'no-store' });
-    if (!response || response.ok !== true) {
-        throw new Error('shipping_notice_unavailable');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SHIPPING_NOTICE_TIMEOUT_MS);
+    try {
+        const response = await fetchImpl(SHIPPING_NOTICE_URL, {
+            cache: 'no-store',
+            signal: controller.signal
+        });
+        if (!response || response.ok !== true) {
+            throw new Error('shipping_notice_unavailable');
+        }
+        const config = await response.json();
+        shippingNoticeCache = { config, expires: nowMs + SHIPPING_NOTICE_CACHE_MS };
+        return config;
+    } finally {
+        clearTimeout(timer);
     }
-    const config = await response.json();
-    shippingNoticeCache = { config, expires: nowMs + SHIPPING_NOTICE_CACHE_MS };
-    return config;
 }
 
 export function applyShippingNotice(params, evaluation) {

@@ -376,7 +376,7 @@ function paidInstant(paidAt, timeZone) {
     return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function maybeCap(ship, paid, windows) {
+function maybeCap(ship, paid, windows, timeZone, blackouts) {
     const caps = windows.filter((entry) => {
         return entry.cap
             && entry.lastShipDate
@@ -386,6 +386,8 @@ function maybeCap(ship, paid, windows) {
     if (caps.length === 0) return ship;
     caps.sort(compareWindows);
     const entry = caps[0];
+    const paidDate = calendarDate(paid, timeZone);
+    if (entry.lastShipDate < paidDate || blackouts.has(entry.lastShipDate)) return ship;
     if (ship > entry.lastShipDate && ship < entry.pauseDate) return entry.lastShipDate;
     return ship;
 }
@@ -414,7 +416,7 @@ export function shipByDate(paidAt, config) {
         const paidDate = calendarDate(paid, parsed.timeZone);
         const walked = addWeekdaysAfter(paidDate, HANDLING_WEEKDAYS, blackouts);
         if (!walked) return null;
-        return maybeCap(walked, paid, parsed.windows);
+        return maybeCap(walked, paid, parsed.windows, parsed.timeZone, blackouts);
     } catch (error) {
         return null;
     }

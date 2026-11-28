@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
     HANDLING_WEEKDAYS,
     applyHandlingDays,
@@ -12,7 +13,7 @@ import {
     shipByDate
 } from './shipping-notice.js';
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ANNOUNCED = 'Order by Dec 23 to ship before our holiday break. Orders placed Dec 24 to Jan 2 ship starting January 3.';
 const PAUSED = 'Holiday break: orders placed Dec 24 to Jan 2 ship starting January 3, in the order received. Questions: support@slatesafe.com.';
 const PDP = 'Ships starting January 3 (holiday break).';
@@ -201,6 +202,21 @@ test('backlog stays up until it is cleared, then the safety window expires it', 
     assert.equal(stateAt('2027-01-10T00:00', off).state, 'none');
 });
 
+test('christmas-2026 does not render backlog copy from December through January', () => {
+    const config = productionConfig();
+    const backlog = config.windows[0].messages.backlog;
+    const start = at('2026-12-01T00:00').getTime();
+    const end = at('2027-01-31T23:00').getTime();
+    for (let time = start; time <= end; time += 60 * 60 * 1000) {
+        const result = evaluateShippingNotice(config, new Date(time));
+        assert.notEqual(result.state, 'backlog');
+        assert.notEqual(result.message, backlog);
+    }
+    const closed = evaluateShippingNotice(config, at('2027-01-03T00:00'));
+    assert.equal(closed.state, 'none');
+    assert.equal(closed.message, '');
+});
+
 test('shipByDate skips weekends and blackout days, and cutoff orders resume plus two weekdays', () => {
     const config = productionConfig();
     assert.equal(shipByDate('2026-11-10T15:00:00.000Z', config), '2026-11-12');
@@ -238,7 +254,32 @@ test('capShipByAtLastShipDate clamps only pre-break ship-by dates, and stays off
         capShipByAtLastShipDate: true
     });
     assert.equal(shipByDate(at('2026-12-21T12:00'), capped), '2026-12-22');
+    assert.equal(shipByDate(at('2026-12-23T12:00'), capped), '2026-12-25');
     assert.equal(shipByDate(at('2026-12-24T00:00'), capped), '2027-01-06');
+
+    const overlap = {
+        version: 2,
+        timezone: 'America/New_York',
+        windows: [
+            {
+                ...windowFixture().windows[0],
+                id: 'cap-window',
+                lastShipDate: '2026-12-22',
+                capShipByAtLastShipDate: true,
+                pauseStart: '2026-12-27T00:00'
+            },
+            {
+                ...windowFixture().windows[0],
+                id: 'blackout-window',
+                noticeStart: '2026-12-01T00:00',
+                orderCutoff: '2026-12-21T12:00',
+                pauseStart: '2026-12-22T00:00',
+                resumeAt: '2026-12-23T00:00',
+                capShipByAtLastShipDate: false
+            }
+        ]
+    };
+    assert.equal(shipByDate(at('2026-12-20T12:00'), overlap), '2026-12-23');
 
     const uncapped = windowFixture({
         lastShipDate: '2026-12-22',
