@@ -184,6 +184,29 @@ export async function idempotencyKeyFor(origin, items, requested) {
     return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// Stripe rejects a reused key whose parameters changed. The notice is part
+// of the key, so a later state is a new request and an identical retry still matches.
+export const STRIPE_IDEMPOTENCY_KEY_MAX = 255;
+
+function noticeKeyPart(evaluation) {
+    const state = evaluation && evaluation.state;
+    const id = evaluation && evaluation.window && evaluation.window.id;
+    if (state && state !== 'none' && typeof id === 'string' && id) {
+        return { id, state: String(state) };
+    }
+    return { id: 'none', state: 'none' };
+}
+
+export async function stripeIdempotencyKey(clientKey, evaluation) {
+    const part = noticeKeyPart(evaluation);
+    const composed = `${clientKey}:${part.id}:${part.state}`;
+    if (composed.length <= STRIPE_IDEMPOTENCY_KEY_MAX) return composed;
+    const hash = await sha256Bytes(`${part.id}:${part.state}`);
+    const digest = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const room = STRIPE_IDEMPOTENCY_KEY_MAX - digest.length - 1;
+    return `${String(clientKey).slice(0, room)}:${digest}`;
+}
+
 export function checkoutSource(url) {
     try {
         return new URL(url).searchParams.get('src') === 'buy' ? 'buy' : 'cart';
@@ -327,8 +350,8 @@ export function createCheckoutHandler(deps) {
         if (!items) return fail(400, origin);
 
         const requestedKey = request.headers.get('idempotency-key') || '';
-        const idempotencyKey = await idempotencyKeyFor(origin, items, requestedKey);
-        if (!idempotencyKey) return fail(400, origin);
+        const clientKey = await idempotencyKeyFor(origin, items, requestedKey);
+        if (!clientKey) return fail(400, origin);
 
         // Page preview query is ignored. Checkout always uses the real clock.
         let evaluation;
@@ -340,6 +363,7 @@ export function createCheckoutHandler(deps) {
             evaluation = evaluateShippingNotice(null, new Date());
         }
 
+        const idempotencyKey = await stripeIdempotencyKey(clientKey, evaluation);
         const params = await sessionParamsWithNotice(
             items,
             env,

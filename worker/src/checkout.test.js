@@ -355,7 +355,7 @@ test('integration: 1 kit + 2 cables is one session, cable qty 2, free shipping, 
     );
     assert.equal(params.shipping_options[0].shipping_rate_data.display_name, 'Free shipping');
     assert.equal(params.shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
-    assert.equal(seen[0].options.idempotencyKey, 'cart-kit-1-cable-2');
+    assert.equal(seen[0].options.idempotencyKey, 'cart-kit-1-cable-2:none:none');
     assert.equal(params.line_items.every((line) => !Object.prototype.hasOwnProperty.call(line, 'amount') && !Object.prototype.hasOwnProperty.call(line, 'price_data')), true);
     assert.equal(JSON.stringify(params).includes('11.99'), false);
     assert.equal(JSON.stringify(params).includes('56.00'), false);
@@ -406,7 +406,7 @@ test('product buy posts one line and tags the session without changing the cart 
         quantity: 3,
         metadata: { sku: 'ENC-SAM-A9-V1' }
     });
-    assert.equal(seen[0].options.idempotencyKey, 'buy-kit-qty-3-key');
+    assert.equal(seen[0].options.idempotencyKey, 'buy-kit-qty-3-key:none:none');
 
     const cart = await post(handler, env, body, { 'idempotency-key': 'cart-kit-qty-3-key' });
     assert.equal(cart.response.status, 200);
@@ -414,7 +414,7 @@ test('product buy posts one line and tags the session without changing the cart 
     assert.equal(seen[1].params.metadata.source, 'slatesafe-cart');
     assert.equal(seen[1].params.metadata.cart, 'ENC-SAM-A9-V1:3');
     assert.equal(Object.prototype.hasOwnProperty.call(seen[1].params.metadata, 'checkout'), false);
-    assert.equal(seen[1].options.idempotencyKey, 'cart-kit-qty-3-key');
+    assert.equal(seen[1].options.idempotencyKey, 'cart-kit-qty-3-key:none:none');
 });
 
 test('wrangler.toml sets the rate-limit binding and commits no account or secrets', () => {
@@ -438,11 +438,13 @@ const PAUSED = CHRISTMAS.windows[0].messages.paused;
 
 function noticeHarness(fetchNotice, now) {
     const seen = [];
+    const keys = [];
     const stripe = {
         checkout: {
             sessions: {
-                create: async (params) => {
+                create: async (params, options) => {
                     seen.push(params);
+                    keys.push(options && options.idempotencyKey);
                     return { url: 'https://checkout.stripe.com/c/pay/cs_test_notice' };
                 }
             }
@@ -450,6 +452,7 @@ function noticeHarness(fetchNotice, now) {
     };
     return {
         seen,
+        keys,
         env: envWith(allowLimiter()),
         handler: createCheckoutHandler({
             getStripe: async () => stripe,
@@ -590,6 +593,34 @@ test('loadShippingNotice uses a short cache and does not cache a failed fetch', 
     assert.equal(third.windows[0].id, 'christmas-2026');
     assert.equal(calls, 3);
     resetShippingNoticeCache();
+});
+
+test('the stripe idempotency key follows the notice and stays within 255 characters', async () => {
+    const header = { 'idempotency-key': 'same-client-key-0001' };
+    const body = [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }];
+    const announcedNow = () => new Date('2026-12-14T05:00:00.000Z');
+    const pausedNow = () => new Date('2026-12-24T05:00:00.000Z');
+
+    const first = noticeHarness(async () => CHRISTMAS, announcedNow);
+    const second = noticeHarness(async () => CHRISTMAS, announcedNow);
+    await post(first.handler, first.env, body, header);
+    await post(second.handler, second.env, body, header);
+    assert.equal(first.keys[0], 'same-client-key-0001:christmas-2026:announced');
+    assert.equal(first.keys[0], second.keys[0]);
+
+    const paused = noticeHarness(async () => CHRISTMAS, pausedNow);
+    await post(paused.handler, paused.env, body, header);
+    assert.equal(paused.keys[0], 'same-client-key-0001:christmas-2026:paused');
+    assert.notEqual(paused.keys[0], first.keys[0]);
+
+    const failed = noticeHarness(async () => {
+        throw new Error('notice down');
+    }, announcedNow);
+    await post(failed.handler, failed.env, body, header);
+    assert.equal(failed.keys[0], 'same-client-key-0001:none:none');
+    assert.notEqual(failed.keys[0], first.keys[0]);
+    assert.ok(failed.keys[0].length <= 255);
+    assert.equal(Object.prototype.hasOwnProperty.call(failed.seen[0], 'custom_text'), false);
 });
 
 test('loadShippingNotice aborts a stalled fetch and does not cache it', async () => {
