@@ -4,10 +4,14 @@ import fs from 'node:fs';
 import {
     BUY_SUCCESS_URL,
     CLIENT_ERROR,
+    CUSTOM_TEXT_MAX,
+    SHIPPING_NOTICE_URL,
     SUCCESS_URL,
     checkoutSource,
     createCheckoutHandler,
+    loadShippingNotice,
     normalizeItems,
+    resetShippingNoticeCache,
     sessionParams,
     shippingOption
 } from './checkout.js';
@@ -38,7 +42,8 @@ function makeHandler(stripe, limiter = allowLimiter()) {
     const binding = limiter || allowLimiter(seen);
     return {
         handler: createCheckoutHandler({
-            getStripe: async () => stripe
+            getStripe: async () => stripe,
+            fetchNotice: async () => null
         }),
         env: envWith(binding),
         seen
@@ -357,6 +362,9 @@ test('integration: 1 kit + 2 cables is one session, cable qty 2, free shipping, 
     assert.equal(params.metadata.cart, 'ENC-SAM-A9-V1:1,CAB-RA20CM-MF-BLK-V1:2');
     assert.equal(params.success_url, SUCCESS_URL);
     assert.equal(Object.prototype.hasOwnProperty.call(params.metadata, 'checkout'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(params, 'custom_text'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(params.metadata, 'shipping_notice_id'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(params.metadata, 'shipping_notice_state'), false);
 });
 
 test('product buy posts one line and tags the session without changing the cart contract', async () => {
@@ -422,4 +430,164 @@ test('wrangler.toml sets the rate-limit binding and commits no account or secret
     assert.equal(/^\s*(STRIPE_SECRET_KEY|PRICE_CABLE|PRICE_KIT)\s*=/m.test(toml), false);
     assert.match(toml, /preview_urls = false/);
     assert.match(toml, /name = "slatesafe-checkout-test"/);
+});
+
+const CHRISTMAS = JSON.parse(fs.readFileSync(new URL('../../shipping-notice.json', import.meta.url), 'utf8'));
+const ANNOUNCED = CHRISTMAS.windows[0].messages.announced;
+const PAUSED = CHRISTMAS.windows[0].messages.paused;
+
+function noticeHarness(fetchNotice, now) {
+    const seen = [];
+    const stripe = {
+        checkout: {
+            sessions: {
+                create: async (params) => {
+                    seen.push(params);
+                    return { url: 'https://checkout.stripe.com/c/pay/cs_test_notice' };
+                }
+            }
+        }
+    };
+    return {
+        seen,
+        env: envWith(allowLimiter()),
+        handler: createCheckoutHandler({
+            getStripe: async () => stripe,
+            fetchNotice,
+            now
+        })
+    };
+}
+
+test('checkout adds the paused or announced notice without changing price or the cable rate', async () => {
+    const paused = noticeHarness(async () => CHRISTMAS, () => new Date('2026-12-24T05:00:00.000Z'));
+    const pausedResult = await post(paused.handler, paused.env, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
+    assert.equal(pausedResult.response.status, 200);
+    assert.equal(paused.seen[0].custom_text.submit.message, PAUSED);
+    assert.ok(paused.seen[0].custom_text.submit.message.length <= CUSTOM_TEXT_MAX);
+    assert.equal(paused.seen[0].metadata.shipping_notice_id, 'christmas-2026');
+    assert.equal(paused.seen[0].metadata.shipping_notice_state, 'paused');
+    assert.equal(paused.seen[0].line_items[0].price, PRICE_CABLE);
+    assert.equal(paused.seen[0].shipping_options[0].shipping_rate_data.fixed_amount.amount, 575);
+    assert.equal(paused.seen[0].shipping_options[0].shipping_rate_data.fixed_amount.currency, 'usd');
+
+    const announced = noticeHarness(async () => CHRISTMAS, () => new Date('2026-12-14T05:00:00.000Z'));
+    const announcedResult = await post(announced.handler, announced.env, [{ sku: 'ENC-SAM-A9-V1', qty: 1 }]);
+    assert.equal(announcedResult.response.status, 200);
+    assert.equal(announced.seen[0].custom_text.submit.message, ANNOUNCED);
+    assert.equal(announced.seen[0].metadata.shipping_notice_state, 'announced');
+    assert.equal(announced.seen[0].line_items[0].price, PRICE_KIT);
+    assert.equal(announced.seen[0].shipping_options[0].shipping_rate_data.fixed_amount.amount, 0);
+});
+
+test('checkout omits the notice when the window is closed', async () => {
+    const closed = noticeHarness(async () => CHRISTMAS, () => new Date('2027-01-03T05:00:00.000Z'));
+    const result = await post(closed.handler, closed.env, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
+    assert.equal(result.response.status, 200);
+    assert.equal(Object.prototype.hasOwnProperty.call(closed.seen[0], 'custom_text'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(closed.seen[0].metadata, 'shipping_notice_id'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(closed.seen[0].metadata, 'shipping_notice_state'), false);
+});
+
+test('checkout fails open when the shipping notice cannot be loaded', async () => {
+    const thrown = noticeHarness(async () => {
+        throw new Error('origin down');
+    }, () => new Date('2026-12-24T05:00:00.000Z'));
+    const thrownResult = await post(thrown.handler, thrown.env, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
+    assert.equal(thrownResult.response.status, 200);
+    assert.equal(Object.prototype.hasOwnProperty.call(thrown.seen[0], 'custom_text'), false);
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+        throw new Error('network');
+    };
+    try {
+        resetShippingNoticeCache();
+        const seen = [];
+        const handler = createCheckoutHandler({
+            getStripe: async () => ({
+                checkout: {
+                    sessions: {
+                        create: async (params) => {
+                            seen.push(params);
+                            return { url: 'https://checkout.stripe.com/c/pay/cs_test_open' };
+                        }
+                    }
+                }
+            })
+        });
+        const result = await post(handler, envWith(allowLimiter()), [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
+        assert.equal(result.response.status, 200);
+        assert.equal(seen.length, 1);
+        assert.equal(Object.prototype.hasOwnProperty.call(seen[0], 'custom_text'), false);
+    } finally {
+        globalThis.fetch = originalFetch;
+        resetShippingNoticeCache();
+    }
+});
+
+test('a previewDate query does not change the worker clock', async () => {
+    const realClosed = noticeHarness(
+        async () => CHRISTMAS,
+        () => new Date('2027-01-03T05:00:00.000Z')
+    );
+    const closed = await post(
+        realClosed.handler,
+        realClosed.env,
+        [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }],
+        {},
+        'POST',
+        'https://slatesafe-checkout.slatesafe.workers.dev/?previewDate=2026-12-24T00:00'
+    );
+    assert.equal(closed.response.status, 200);
+    assert.equal(Object.prototype.hasOwnProperty.call(realClosed.seen[0], 'custom_text'), false);
+
+    const realPaused = noticeHarness(
+        async () => CHRISTMAS,
+        () => new Date('2026-12-24T05:00:00.000Z')
+    );
+    const paused = await post(
+        realPaused.handler,
+        realPaused.env,
+        [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }],
+        {},
+        'POST',
+        'https://slatesafe-checkout.slatesafe.workers.dev/?previewDate=2027-01-03T00:00'
+    );
+    assert.equal(paused.response.status, 200);
+    assert.equal(realPaused.seen[0].custom_text.submit.message, PAUSED);
+    assert.equal(realPaused.seen[0].metadata.shipping_notice_state, 'paused');
+});
+
+test('custom text is capped at 500 characters', async () => {
+    const config = structuredClone(CHRISTMAS);
+    config.windows[0].messages.paused = 'P'.repeat(620);
+    const harness = noticeHarness(async () => config, () => new Date('2026-12-24T05:00:00.000Z'));
+    const result = await post(harness.handler, harness.env, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
+    assert.equal(result.response.status, 200);
+    assert.equal(harness.seen[0].custom_text.submit.message.length, CUSTOM_TEXT_MAX);
+});
+
+test('loadShippingNotice uses a short cache and does not cache a failed fetch', async () => {
+    resetShippingNoticeCache();
+    let calls = 0;
+    const fetchImpl = async (url, init) => {
+        calls += 1;
+        assert.equal(url, SHIPPING_NOTICE_URL);
+        assert.equal(init.cache, 'no-store');
+        if (calls === 1) {
+            return { ok: false, status: 500, json: async () => ({}) };
+        }
+        return { ok: true, json: async () => CHRISTMAS };
+    };
+    await assert.rejects(() => loadShippingNotice(fetchImpl, 0));
+    const first = await loadShippingNotice(fetchImpl, 1000);
+    assert.equal(first.windows[0].id, 'christmas-2026');
+    const second = await loadShippingNotice(fetchImpl, 1000 + 30000);
+    assert.equal(second, first);
+    assert.equal(calls, 2);
+    const third = await loadShippingNotice(fetchImpl, 1000 + 60001);
+    assert.equal(third.windows[0].id, 'christmas-2026');
+    assert.equal(calls, 3);
+    resetShippingNoticeCache();
 });

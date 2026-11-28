@@ -45,6 +45,7 @@
     </script>
     <script src="checkout-config.js"></script>
     <script src="cart.js"></script>
+    <script type="module" src="/shipping-notice-ui.js"></script>
     
     <style>
         /* Hide content until Alpine.js loads and fade in smoothly */
@@ -447,19 +448,6 @@
                     </dl>
                 </div>
                 
-                <!-- Shipping Notice Box -->
-                <div x-show="shippingNotice && shippingNotice.subject && shippingNotice.description" class="mb-8 p-6 bg-brand-orange/10 dark:bg-brand-orange/10 border-2 border-brand-orange rounded-lg">
-                    <div class="flex items-start">
-                        <svg class="w-6 h-6 text-brand-orange mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <div>
-                            <h3 class="text-lg font-bold text-brand-orange mb-2" x-text="shippingNotice.subject"></h3>
-                            <p class="text-gray-800 dark:text-gray-300 font-semibold" x-text="shippingNotice.description"></p>
-                        </div>
-                    </div>
-                </div>
-                
                 <!-- Quantity Selector -->
                 <div class="mb-8">
                     <label for="quantity" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quantity</label>
@@ -476,6 +464,7 @@
                             class="w-full py-4 bg-brand-orange hover:bg-brand-orange/90 text-white font-bold text-lg rounded-lg transition-colors shadow-lg">
                         Buy
                     </button>
+                    <p data-shipping-notice="pdp" hidden class="text-center text-sm font-semibold text-gray-900 dark:text-white mt-4"></p>
                     <button type="button"
                             @click="addToCart()"
                             :disabled="addingToCart"
@@ -677,6 +666,7 @@
                     <span class="text-lg font-semibold text-gray-900 dark:text-white">Subtotal:</span>
                     <span class="text-xl font-bold text-brand-orange" x-text="'$' + $store.cart.total.toFixed(2)"></span>
                 </div>
+                <p data-shipping-notice="cart" hidden class="text-sm font-medium leading-snug text-gray-900 dark:text-white mb-4"></p>
                 <button type="button"
                         @click="$store.cart.checkout()"
                         :disabled="$store.cart.checkoutBusy"
@@ -709,7 +699,6 @@
                 quantity: 1,
                 addingToCart: false,
                 buyMessage: '',
-                shippingNotice: null,
                 selectedVariant: null,
                 selectedVariantId: null,
                 
@@ -760,15 +749,6 @@
                             if (canonicalLink) {
                                 canonicalLink.href = 'https://slatesafe.com' + ProductRouter.getProductUrl(this.productData.handle);
                             }
-                        }
-
-                        try {
-                            const shippingResponse = await fetch('/shipping-notice.json');
-                            if (shippingResponse.ok) {
-                                this.shippingNotice = await shippingResponse.json();
-                            }
-                        } catch (err) {
-                            console.error('Error loading shipping notice:', err);
                         }
 
                         this.loading = false;
