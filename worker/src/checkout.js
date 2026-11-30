@@ -23,6 +23,14 @@ export const MAX_QTY = 10;
 const MAX_LINES = 2;
 export const MAX_BODY_BYTES = 4096;
 export const CLIENT_ERROR = 'Unable to start checkout.';
+export const ERROR_CODE = Object.freeze({
+    rateLimited: 'rate_limited',
+    badRequest: 'bad_request',
+    forbiddenOrigin: 'forbidden_origin',
+    methodNotAllowed: 'method_not_allowed',
+    checkoutFailed: 'checkout_failed',
+    rateLimitUnavailable: 'rate_limit_unavailable'
+});
 export const SUCCESS_URL = 'https://slatesafe.com/order-complete.html?session_id={CHECKOUT_SESSION_ID}';
 export const BUY_SUCCESS_URL = `${SUCCESS_URL}&src=buy`;
 export const CANCEL_URL = 'https://slatesafe.com/';
@@ -106,8 +114,8 @@ function jsonResponse(status, origin, body) {
     return new Response(JSON.stringify(body), { status, headers });
 }
 
-function fail(status, origin) {
-    return jsonResponse(status, origin, { error: CLIENT_ERROR });
+function fail(status, origin, code) {
+    return jsonResponse(status, origin, { error: CLIENT_ERROR, code });
 }
 
 export function normalizeItems(body) {
@@ -310,7 +318,7 @@ export function createCheckoutHandler(deps) {
         const method = request.method.toUpperCase();
 
         if (!ALLOWED_ORIGINS.has(origin)) {
-            return fail(403, '');
+            return fail(403, '', ERROR_CODE.forbiddenOrigin);
         }
 
         if (method === 'OPTIONS') {
@@ -320,38 +328,41 @@ export function createCheckoutHandler(deps) {
         }
 
         if (method !== 'POST') {
-            return fail(405, origin);
+            return fail(405, origin, ERROR_CODE.methodNotAllowed);
         }
 
         const rate = await checkRateLimit(env, request);
         if (rate === 'limited') {
-            return fail(429, origin);
+            return fail(429, origin, ERROR_CODE.rateLimited);
         }
         if (rate !== 'ok') {
-            console.error(rate === 'unbound' ? 'checkout_rate_limit_unbound' : 'checkout_rate_limit_failed');
-            return fail(500, origin);
+            console.error(
+                rate === 'unbound' ? 'checkout_rate_limit_unbound' : 'checkout_rate_limit_failed',
+                ERROR_CODE.rateLimitUnavailable
+            );
+            return fail(500, origin, ERROR_CODE.rateLimitUnavailable);
         }
 
         const contentType = request.headers.get('content-type') || '';
         if (!contentType.toLowerCase().startsWith('application/json')) {
-            return fail(400, origin);
+            return fail(400, origin, ERROR_CODE.badRequest);
         }
 
         let payload;
         try {
             const loaded = await readRawBody(request);
-            if (loaded.error) return fail(413, origin);
+            if (loaded.error) return fail(413, origin, ERROR_CODE.badRequest);
             payload = JSON.parse(loaded.raw || '');
         } catch (error) {
-            return fail(400, origin);
+            return fail(400, origin, ERROR_CODE.badRequest);
         }
 
         const items = normalizeItems(payload);
-        if (!items) return fail(400, origin);
+        if (!items) return fail(400, origin, ERROR_CODE.badRequest);
 
         const requestedKey = request.headers.get('idempotency-key') || '';
         const clientKey = await idempotencyKeyFor(origin, items, requestedKey);
-        if (!clientKey) return fail(400, origin);
+        if (!clientKey) return fail(400, origin, ERROR_CODE.badRequest);
 
         // Page preview query is ignored. Checkout always uses the real clock.
         let evaluation;
@@ -372,8 +383,8 @@ export function createCheckoutHandler(deps) {
             evaluation
         );
         if (!params) {
-            console.error('checkout_misconfigured');
-            return fail(500, origin);
+            console.error('checkout_misconfigured', ERROR_CODE.checkoutFailed);
+            return fail(500, origin, ERROR_CODE.checkoutFailed);
         }
 
         try {
@@ -381,17 +392,17 @@ export function createCheckoutHandler(deps) {
             const session = await stripe.checkout.sessions.create(params, { idempotencyKey });
             const url = session && session.url;
             if (typeof url !== 'string' || !url.startsWith('https://checkout.stripe.com/')) {
-                console.error('checkout_bad_redirect');
-                return fail(500, origin);
+                console.error('checkout_bad_redirect', ERROR_CODE.checkoutFailed);
+                return fail(500, origin, ERROR_CODE.checkoutFailed);
             }
             return jsonResponse(200, origin, { url });
         } catch (error) {
             if (error && error.message === 'missing_stripe_key') {
-                console.error('checkout_misconfigured');
+                console.error('checkout_misconfigured', ERROR_CODE.checkoutFailed);
             } else {
-                console.error('checkout_failed');
+                console.error('checkout_failed', ERROR_CODE.checkoutFailed);
             }
-            return fail(500, origin);
+            return fail(500, origin, ERROR_CODE.checkoutFailed);
         }
     };
 }
