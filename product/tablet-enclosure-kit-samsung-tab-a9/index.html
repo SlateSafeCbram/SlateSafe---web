@@ -205,7 +205,7 @@
         </div>
     </nav>
 
-    <div class="bg-gray-100 dark:bg-slate-dark border-b border-gray-200 dark:border-gray-800">
+    <div class="pdp-crumb bg-gray-100 dark:bg-slate-dark border-b border-gray-200 dark:border-gray-800">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <nav class="text-sm text-gray-600 dark:text-gray-400">
                 <a href="/index.html" class="inline-flex items-center justify-center min-h-11 min-w-11 hover:text-brand-orange dark:hover:text-white transition-colors">Home</a>
@@ -217,7 +217,7 @@
         </div>
     </div>
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12" x-data="{
+    <main class="pdp-main max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12" x-data="{
         quantity: 1,
         addingToCart: false,
         buyMessage: '',
@@ -246,46 +246,52 @@
             });
         }
     }">
-        <div class="grid lg:grid-cols-2 gap-12">
-            <div x-data="productGallery('tablet-enclosure-kit-samsung-tab-a9')">
-                <div x-show="loading" class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+        <div class="pdp-grid grid lg:grid-cols-2 gap-12">
+            <div class="pdp-media" x-data="productGallery('tablet-enclosure-kit-samsung-tab-a9')">
+                <div x-show="loading" class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                     <div class="flex items-center justify-center bg-white dark:bg-header-blue" style="min-height: 320px; max-height: 640px;">
                         <p class="text-gray-600 dark:text-gray-400">Loading gallery...</p>
                     </div>
                 </div>
-                <div x-show="!loading && media.length > 0" class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+                <div x-show="!loading && media.length > 0" class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                     <div class="bg-white dark:bg-header-blue flex items-center justify-center relative" style="min-height: 320px; max-height: 640px;">
                         <template x-for="(item, index) in media" :key="item.id">
                             <div x-show="selectedIndex === index" class="absolute inset-0 w-full h-full">
-                                <img x-show="item.type === 'IMAGE'"
-                                     :src="getOptimizedImageUrl(item.url)"
-                                     :alt="item.alt"
-                                     class="w-full h-full object-contain"
-                                     loading="lazy">
-                                <div x-show="item.type === 'EXTERNAL_VIDEO'" class="w-full h-full">
+                                <template x-if="item.type === 'IMAGE' && selectedIndex === index">
+                                    <img :src="getOptimizedImageUrl(item.url)"
+                                         :srcset="mainSrcset(item.url)"
+                                         sizes="(min-width: 1024px) 1200px, calc(100vw - 2rem)"
+                                         :alt="item.alt"
+                                         class="w-full h-full object-contain"
+                                         decoding="sync"
+                                         :fetchpriority="index === 0 ? 'high' : 'low'">
+                                </template>
+                                <template x-if="item.type === 'EXTERNAL_VIDEO' && selectedIndex === index">
                                     <iframe
-                                        :src="selectedIndex === index ? (item.url + (item.url.includes('?') ? '&' : '?') + 'autoplay=1&rel=0') : (item.url + (item.url.includes('?') ? '&' : '?') + 'rel=0')"
+                                        :src="item.url + (item.url.includes('?') ? '&' : '?') + 'autoplay=1&rel=0'"
                                         class="w-full h-full"
                                         title="Product video"
                                         frameborder="0"
                                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                         allowfullscreen>
                                     </iframe>
-                                </div>
+                                </template>
                             </div>
                         </template>
                     </div>
                 </div>
-                <div x-show="!loading && media.length === 0" class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+                <template x-if="!loading && media.length === 0">
+                <div class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                     <p class="px-4 py-3 text-sm text-gray-600 dark:text-gray-400" x-text="error || 'Unable to load gallery'"></p>
                     <img src="/images/samsung-tab-a9.png" alt="SlateSafe Samsung Tab A9+ tablet enclosure kit components" class="w-full h-auto object-contain bg-white" style="min-height: 320px; max-height: 640px;">
                 </div>
+                </template>
                 <noscript>
-                    <div class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+                    <div class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                         <img src="/images/samsung-tab-a9.png" alt="SlateSafe Samsung Tab A9+ tablet enclosure kit components" class="w-full h-auto object-contain bg-white" style="min-height: 320px; max-height: 640px;">
                     </div>
                 </noscript>
-                <div x-show="!loading && media.length > 1" class="grid grid-cols-4 gap-4">
+                <div x-show="!loading && media.length > 1" class="pdp-thumbs grid grid-cols-4 gap-4">
                     <template x-for="(item, index) in media" :key="item.id">
                         <button
                             type="button"
@@ -293,10 +299,15 @@
                             class="gallery-thumbnail aspect-square rounded-lg overflow-hidden border-2 transition-all bg-gray-100 dark:bg-slate-dark"
                             :class="selectedIndex === index ? 'border-brand-orange opacity-100' : 'border-gray-300 dark:border-gray-700 opacity-60 hover:opacity-100'"
                         >
-                            <img x-show="item.type === 'IMAGE'"
-                                 :src="getThumbnailUrl(item.url)"
-                                 :alt="item.alt"
-                                 class="w-full h-full object-cover">
+                            <template x-if="item.type === 'IMAGE'">
+                                <img :src="getThumbnailUrl(item.url)"
+                                     :alt="item.alt"
+                                     class="w-full h-full object-cover"
+                                     loading="lazy"
+                                     decoding="async"
+                                     width="200"
+                                     height="200">
+                            </template>
                             <div x-show="item.type === 'EXTERNAL_VIDEO'" class="w-full h-full relative bg-gray-300 dark:bg-gray-700 flex items-center justify-center">
                                 <svg class="w-8 h-8 text-gray-600 dark:text-gray-400" fill="currentColor" viewBox="0 0 24 24">
                                     <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
@@ -311,12 +322,15 @@
                     </template>
                 </div>
             </div>
-            <div>
+            <div class="pdp-info">
+                <div class="pdp-heading">
                 <h1 class="text-4xl md:text-5xl font-bold mb-4 text-gray-900 dark:text-white">Samsung Galaxy Tab A11+ / A9+ Enclosure Kit</h1>
                 <p class="text-3xl font-bold text-brand-orange mb-6">
                     <span x-show="!($store.cart.sessionCheckout && quantity >= 2)">$56.00</span>
                     <span x-show="$store.cart.sessionCheckout && quantity >= 2" x-cloak x-text="$store.cart.priceLabel(56, quantity)"></span>
                 </p>
+                </div>
+                <div class="pdp-body">
                 <div class="mb-8">
                     <h2 class="text-xl font-semibold mb-4 text-gray-900 dark:text-white">Description</h2>
                     <div class="product-description text-gray-700 dark:text-gray-400 leading-relaxed">
@@ -419,7 +433,8 @@
                     <p class="font-medium text-gray-700 dark:text-gray-300 mb-1">Made in USA</p>
                     <p class="text-sm text-gray-600 dark:text-gray-400">This enclosure is manufactured in the United States. SlateSafe is based in West Chester, Pennsylvania. Ideal for companies seeking to avoid tariffs and support domestic manufacturing.</p>
                 </div>
-
+                </div>
+                <div class="pdp-purchase">
                 <div class="mb-8">
                     <label for="quantity" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quantity</label>
                     <input id="quantity" type="number" x-model.number="quantity" min="1" :max="$store.cart.sessionCheckout ? 10 : 1" :readonly="!$store.cart.sessionCheckout" class="w-20 min-h-11 px-4 py-2 bg-gray-50 dark:bg-slate-dark border border-gray-300 dark:border-gray-700 rounded-lg text-center text-gray-900 dark:text-white" :class="$store.cart.sessionCheckout ? '' : 'cursor-not-allowed'">
@@ -442,6 +457,7 @@
                         <span x-show="addingToCart" x-cloak>Adding...</span>
                     </button>
                     <p class="text-center text-gray-600 dark:text-gray-400 text-sm mt-4">Secure checkout via Stripe. United States shipping only. Sales tax is calculated at checkout.</p>
+                </div>
                 </div>
             </div>
         </div>

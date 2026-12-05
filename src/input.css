@@ -149,5 +149,273 @@ footer .flex.space-x-6 > .group:last-child > span {
   transform: none;
 }
 
+/* Sticky header is h-16 (64px) plus a 1px border. scroll-padding-top
+   offsets in-page anchors. Thumbnails get their own margin because
+   scrollIntoView does not always honor the document padding. Do not
+   also set scroll-margin on :target or #contact; that stacks to 130px. */
+:root {
+  --site-header-offset: 65px;
+}
+
+html {
+  scroll-padding-top: var(--site-header-offset);
+}
+
+.gallery-thumbnail {
+  scroll-margin-top: var(--site-header-offset);
+}
+
+/* Phone layout only. At 768px and up the existing Tailwind layout is used,
+   including the two-column PDP from the lg breakpoint. */
+@media (max-width: 767px) {
+  .pdp-main {
+    padding-top: 0.75rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .pdp-crumb {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .pdp-crumb .max-w-7xl {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .pdp-crumb nav {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .pdp-crumb nav span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .pdp-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .pdp-media,
+  .pdp-info {
+    display: contents;
+  }
+
+  .pdp-hero { order: 1; }
+  .pdp-heading { order: 2; }
+  .pdp-purchase { order: 3; }
+  .pdp-thumbs { order: 4; }
+  .pdp-body { order: 5; }
+
+  .pdp-hero,
+  .pdp-heading,
+  .pdp-purchase,
+  .pdp-thumbs,
+  .pdp-body {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .pdp-hero {
+    margin-bottom: 0;
+  }
+
+  .pdp-stage,
+  [style*="min-height: 320px"][style*="max-height: 640px"],
+  [style*="min-height: 500px"][style*="max-height: 700px"] {
+    min-height: 11.25rem !important;
+    max-height: 12.5rem !important;
+    height: 12.5rem !important;
+  }
+
+  .pdp-heading h1,
+  h1.pdp-heading {
+    font-size: 1.375rem;
+    line-height: 1.2;
+    margin-bottom: 0.25rem;
+  }
+
+  .pdp-heading > p,
+  p.pdp-heading {
+    font-size: 1.5rem;
+    line-height: 1.2;
+    margin-bottom: 0.5rem;
+  }
+
+  .pdp-purchase .mb-8 {
+    margin-bottom: 0.5rem;
+  }
+
+  .pdp-purchase label {
+    margin-bottom: 0.25rem;
+  }
+
+  .pdp-thumbs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 0.35rem;
+  }
+
+  .pdp-thumbs .gallery-thumbnail {
+    flex: 0 0 4.25rem;
+    width: 4.25rem;
+    height: 4.25rem;
+    scroll-snap-align: start;
+  }
+
+  /* Cookie banner: short enough that hero CTAs stay above it. */
+  .cookie-consent-inner {
+    padding: 0.5rem 0.75rem 0.625rem !important;
+  }
+
+  .cookie-consent-row {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+  }
+
+  .cookie-consent h3 {
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    margin-bottom: 0.125rem;
+  }
+
+  .cookie-consent p {
+    font-size: 0.75rem;
+    line-height: 1.3;
+    margin-bottom: 0;
+  }
+
+  .cookie-privacy {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .cookie-actions {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .cookie-actions button {
+    min-height: 44px;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    white-space: nowrap;
+  }
+
+  /* Pin hero copy to the top of the first screen so the banner cannot cover the CTAs. */
+  .hero-section {
+    min-height: calc(100vh - var(--site-header-offset));
+    min-height: calc(100dvh - var(--site-header-offset));
+    align-items: flex-start;
+    padding-top: 1.25rem;
+    padding-bottom: 8.5rem;
+  }
+
+  .hero-copy h1 {
+    margin-bottom: 0.5rem;
+  }
+
+  .hero-copy h2 {
+    margin-bottom: 0.75rem;
+  }
+
+  .hero-copy h2 + p {
+    margin-bottom: 1rem;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  /* products.html: first card name and price inside 360x800 and 390x844. */
+  .catalog-intro {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .catalog-intro h1 {
+    font-size: 1.375rem;
+    line-height: 1.2;
+    margin-bottom: 0.25rem;
+  }
+
+  .catalog-intro p {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  .catalog-main {
+    padding-top: 0.75rem;
+  }
+
+  .catalog-controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .catalog-controls select {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .catalog-card-media {
+    height: 8.5rem;
+  }
+
+  .catalog-card-body {
+    padding: 0.75rem;
+  }
+
+  .catalog-card-body h3 {
+    font-size: 1rem;
+    line-height: 1.25;
+    margin-bottom: 0.25rem;
+  }
+
+  .catalog-price {
+    font-size: 1.25rem;
+    line-height: 1.2;
+    margin-bottom: 0.25rem;
+  }
+
+  nav a:has(img[alt="SlateSafe Logo"]),
+  nav button[aria-label="Shopping cart"],
+  nav button[aria-label="Toggle theme"],
+  nav button[aria-label="Toggle menu"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  footer button[aria-label$="Coming Soon"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 
 

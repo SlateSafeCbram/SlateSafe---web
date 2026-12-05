@@ -219,7 +219,7 @@
     </nav>
     
     <!-- Breadcrumb -->
-    <div class="bg-gray-100 dark:bg-slate-dark border-b border-gray-200 dark:border-gray-800">
+    <div class="pdp-crumb bg-gray-100 dark:bg-slate-dark border-b border-gray-200 dark:border-gray-800">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <nav class="text-sm text-gray-600 dark:text-gray-400">
                 <a href="/index.html" class="hover:text-brand-orange dark:hover:text-white transition-colors">Home</a>
@@ -254,15 +254,15 @@
           x-transition:enter="transition ease-out duration-400"
           x-transition:enter-start="opacity-0"
           x-transition:enter-end="opacity-100"
-          class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div class="grid lg:grid-cols-2 gap-12">
+          class="pdp-main max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div class="pdp-grid grid lg:grid-cols-2 gap-12">
             
             <!-- Product Media Gallery (Left Side) -->
             <template x-if="productId">
-                <div x-data="productGallery(productData ? (productData.handle || productId) : productId, selectedVariantId, selectedVariant?.image)" 
+                <div class="pdp-media" x-data="productGallery(productData ? (productData.handle || productId) : productId, selectedVariantId, selectedVariant?.image)" 
                      x-effect="if (selectedVariantId !== undefined && (selectedVariantId !== $data.currentVariantId || selectedVariant?.image !== $data.variantImage)) { $data.updateVariant(selectedVariantId, selectedVariant?.image); }">
                     <!-- Loading State -->
-                    <div x-show="loading" class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+                    <div x-show="loading" class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                     <div class="flex items-center justify-center bg-gradient-to-br from-gray-200 to-gray-300 dark:from-slate-dark dark:to-gray-900" style="min-height: 500px; max-height: 700px;">
                         <div class="text-center p-8">
                             <svg class="w-12 h-12 mx-auto mb-4 text-brand-orange animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -274,7 +274,7 @@
                 </div>
                 
                 <!-- Error State -->
-                <div x-show="error && !loading" class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+                <div x-show="error && !loading" class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                     <div class="flex items-center justify-center bg-gradient-to-br from-gray-200 to-gray-300 dark:from-slate-dark dark:to-gray-900" style="min-height: 500px; max-height: 700px;">
                         <div class="text-center p-8">
                             <p class="text-gray-600 dark:text-gray-400" x-text="error"></p>
@@ -283,16 +283,20 @@
                 </div>
                 
                 <!-- Main Media Display -->
-                <div x-show="!loading && !error && media.length > 0" class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+                <div x-show="!loading && !error && media.length > 0" class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                     <div class="bg-white dark:bg-header-blue flex items-center justify-center relative" style="min-height: 500px; max-height: 700px;">
                         <!-- Image Media -->
                         <template x-for="(item, index) in media" :key="item.id">
                             <div x-show="selectedIndex === index" class="absolute inset-0 w-full h-full">
-                                <img x-show="item.type === 'IMAGE'" 
-                                     :src="getOptimizedImageUrl(item.url)" 
-                                     :alt="item.alt"
-                                     class="w-full h-full object-contain"
-                                     loading="lazy">
+                                <template x-if="item.type === 'IMAGE' && selectedIndex === index">
+                                    <img :src="getOptimizedImageUrl(item.url)"
+                                         :srcset="mainSrcset(item.url)"
+                                         sizes="(min-width: 1024px) 1200px, calc(100vw - 2rem)"
+                                         :alt="item.alt"
+                                         class="w-full h-full object-contain"
+                                         decoding="sync"
+                                         :fetchpriority="index === 0 ? 'high' : 'low'">
+                                </template>
                                 <!-- Video Media -->
                                 <video x-show="item.type === 'VIDEO'" 
                                        :src="item.url"
@@ -304,22 +308,23 @@
                                     Your browser does not support the video tag.
                                 </video>
                                 <!-- External Video (YouTube/Vimeo) -->
-                                <div x-show="item.type === 'EXTERNAL_VIDEO'" class="w-full h-full">
-                                    <iframe 
-                                        :src="selectedIndex === index ? (item.url + (item.url.includes('?') ? '&' : '?') + 'autoplay=1&rel=0') : (item.url + (item.url.includes('?') ? '&' : '?') + 'rel=0')"
+                                <template x-if="item.type === 'EXTERNAL_VIDEO' && selectedIndex === index">
+                                    <iframe
+                                        :src="item.url + (item.url.includes('?') ? '&' : '?') + 'autoplay=1&rel=0'"
                                         class="w-full h-full"
+                                        title="Product video"
                                         frameborder="0"
                                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                         allowfullscreen>
                                     </iframe>
-                                </div>
+                                </template>
                             </div>
                         </template>
                     </div>
                 </div>
                 
                 <!-- Thumbnail Gallery -->
-                <div x-show="!loading && !error && media.length > 1" class="grid grid-cols-4 gap-4">
+                <div x-show="!loading && !error && media.length > 1" class="pdp-thumbs grid grid-cols-4 gap-4">
                     <template x-for="(item, index) in media" :key="item.id">
                         <button 
                             @click="selectMedia(index)"
@@ -327,10 +332,15 @@
                             :class="selectedIndex === index ? 'border-brand-orange opacity-100' : 'border-gray-300 dark:border-gray-700 opacity-60 hover:opacity-100'"
                         >
                             <!-- Image Thumbnail -->
-                            <img x-show="item.type === 'IMAGE'"
-                                 :src="getThumbnailUrl(item.url)"
-                                 :alt="item.alt"
-                                 class="w-full h-full object-cover">
+                            <template x-if="item.type === 'IMAGE'">
+                                <img :src="getThumbnailUrl(item.url)"
+                                     :alt="item.alt"
+                                     class="w-full h-full object-cover"
+                                     loading="lazy"
+                                     decoding="async"
+                                     width="200"
+                                     height="200">
+                            </template>
                             
                             <!-- Video Thumbnail -->
                             <div x-show="item.type === 'VIDEO'" class="w-full h-full relative">
@@ -373,7 +383,7 @@
             </template>
             
             <!-- Placeholder while productId loads -->
-            <div x-show="!productId" class="mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
+            <div x-show="!productId" class="pdp-hero mb-6 rounded-lg overflow-hidden bg-gray-100 dark:bg-slate-dark border border-gray-200 dark:border-gray-800">
                 <div class="flex items-center justify-center bg-gradient-to-br from-gray-200 to-gray-300 dark:from-slate-dark dark:to-gray-900" style="min-height: 500px; max-height: 700px;">
                     <div class="text-center p-8">
                         <svg class="w-12 h-12 mx-auto mb-4 text-brand-orange animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -385,10 +395,12 @@
             </div>
             
             <!-- Product Details (Right Side) -->
-            <div>
+            <div class="pdp-info">
+                <div class="pdp-heading">
                 <h1 class="text-4xl md:text-5xl font-bold mb-4 text-gray-900 dark:text-white" x-text="productData ? productData.title : ''"></h1>
                 <p class="text-3xl font-bold text-brand-orange mb-6" x-text="displayPrice()"></p>
-                
+                </div>
+                <div class="pdp-body">
                 <!-- Variant Selector -->
                 <div class="mb-8" x-show="productData && productData.variants && productData.variants.length > 1">
                     <template x-for="option in (productData.options || [])" :key="option.name">
@@ -447,7 +459,8 @@
                         </template>
                     </dl>
                 </div>
-                
+                </div>
+                <div class="pdp-purchase">
                 <!-- Quantity Selector -->
                 <div class="mb-8">
                     <label for="quantity" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quantity</label>
@@ -479,9 +492,10 @@
                         Secure checkout via Stripe. United States shipping only. Sales tax is calculated at checkout.
                     </p>
                 </div>
+                </div>
                 
                 <!-- US Manufacturing Info (Samsung Tablet Enclosure Only) -->
-                <div x-show="productIndex && productIndex.handle === 'tablet-enclosure-kit-samsung-tab-a9'" class="mb-8 p-4 bg-gray-50 dark:bg-slate-dark border border-gray-200 dark:border-gray-700 rounded-lg">
+                <div x-show="productIndex && productIndex.handle === 'tablet-enclosure-kit-samsung-tab-a9'" class="pdp-body mb-8 p-4 bg-gray-50 dark:bg-slate-dark border border-gray-200 dark:border-gray-700 rounded-lg">
                     <div class="flex items-start">
                         <svg class="w-5 h-5 text-gray-600 dark:text-gray-400 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -494,7 +508,7 @@
                 </div>
 
                 <!-- Additional Info (Featured Products Only) -->
-                <div x-show="productIndex" class="border-t border-gray-200 dark:border-gray-800 pt-8">
+                <div x-show="productIndex" class="pdp-body border-t border-gray-200 dark:border-gray-800 pt-8">
                     <div class="space-y-4 text-sm text-gray-700 dark:text-gray-400">
                         <div class="flex items-center">
                             <svg class="w-5 h-5 text-brand-orange mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -947,18 +961,18 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="translate-y-0 opacity-100"
          x-transition:leave-end="translate-y-full opacity-0"
-         class="fixed bottom-0 left-0 right-0 z-50 bg-header-blue border-t-2 border-brand-orange shadow-2xl"
+         class="cookie-consent fixed bottom-0 left-0 right-0 z-50 bg-header-blue border-t-2 border-brand-orange shadow-2xl"
          style="display: none;">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-8">
-            <div class="flex flex-col md:flex-row items-start md:items-center justify-center gap-6">
+        <div class="cookie-consent-inner max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-8">
+            <div class="cookie-consent-row flex flex-col md:flex-row items-start md:items-center justify-center gap-6">
                 <div class="flex-1 max-w-3xl">
                     <h3 class="text-lg font-semibold text-white mb-3">Cookie Consent</h3>
                     <p class="text-sm text-gray-200 leading-relaxed mb-4">
                         We use cookies to analyze site usage and improve your experience. By clicking "Accept", you consent to our use of cookies. 
-                        <a href="/privacy-policy.html" class="text-brand-orange hover:text-brand-orange/80 underline">Learn more in our Privacy Policy</a>.
+                        <a href="/privacy-policy.html" class="cookie-privacy text-brand-orange hover:text-brand-orange/80 underline">Learn more in our Privacy Policy</a>.
                     </p>
                 </div>
-                <div class="flex gap-3 flex-shrink-0">
+                <div class="cookie-actions flex gap-3 flex-shrink-0">
                     <button @click="$store.cookieConsent.reject(); bannerOpen = false;"
                             class="px-6 py-2 bg-transparent border-2 border-white text-white hover:bg-white/10 rounded-lg transition-colors font-medium">
                         Reject
