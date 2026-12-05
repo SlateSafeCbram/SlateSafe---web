@@ -149,9 +149,10 @@ footer .flex.space-x-6 > .group:last-child > span {
   transform: none;
 }
 
-/* Sticky header is h-16 (64px) plus a 1px border. Offset anchor jumps
-   and thumbnail scroll-into-view so the bar does not cover them.
-   This does not change resting layout at any width. */
+/* Sticky header is h-16 (64px) plus a 1px border. scroll-padding-top
+   offsets in-page anchors. Thumbnails get their own margin because
+   scrollIntoView does not always honor the document padding. Do not
+   also set scroll-margin on :target or #contact; that stacks to 130px. */
 :root {
   --site-header-offset: 65px;
 }
@@ -160,9 +161,7 @@ html {
   scroll-padding-top: var(--site-header-offset);
 }
 
-.gallery-thumbnail,
-:target,
-#contact {
+.gallery-thumbnail {
   scroll-margin-top: var(--site-header-offset);
 }
 
