@@ -150,3 +150,59 @@ test('no saved consent means no gtag until Accept', () => {
     listeners[0]({ detail: { consented: true, type: 'accepted' } });
     assert.equal(appended.length, 1, 'a second Accept does not load gtag again');
 });
+
+test('sticky header offset is applied to scroll anchors', () => {
+    const css = read('src/input.css');
+    assert.match(css, /--site-header-offset:\s*65px/);
+    assert.match(css, /scroll-padding-top:\s*var\(--site-header-offset\)/);
+    assert.match(css, /scroll-margin-top:\s*var\(--site-header-offset\)/);
+    assert.match(read('dist/output.css'), /scroll-padding-top:var\(--site-header-offset\)/);
+});
+
+test('cookie privacy link is a marked 44px target and GA still waits for consent', () => {
+    let banners = 0;
+    for (const rel of htmlFiles()) {
+        const html = read(rel);
+        if (!html.includes('Learn more in our Privacy Policy')) continue;
+        banners += 1;
+        assert.match(html, /class="cookie-privacy [^"]*">Learn more in our Privacy Policy/, rel);
+        assert.match(html, /cookieConsent\.accept\(\)/, rel);
+        assert.match(html, /SlateSafeAnalytics\.init\(\)/, rel);
+    }
+    assert.ok(banners >= 9, 'cookie banner is on the public pages that had one');
+    assert.match(read('src/input.css'), /\.cookie-privacy\s*\{[^}]*min-height:\s*44px/);
+    assert.match(read('analytics.js'), /hasConsented/);
+});
+
+test('PDP galleries use generated thumbs and do not lazy-load the visible hero', () => {
+    const js = read('product-gallery.js');
+    const fn = js.slice(0, js.indexOf('document.addEventListener'));
+    const context = {};
+    vm.runInNewContext(fn, context);
+    const products = JSON.parse(read('products.json')).products;
+    let images = 0;
+    for (const product of products) {
+        for (const item of product.media || []) {
+            if ((item.type || 'IMAGE').toUpperCase() !== 'IMAGE') continue;
+            images += 1;
+            const original = path.join(ROOT, item.url);
+            for (const folder of ['thumbs', 'w800']) {
+                const rel = context.slatesafeRenditionUrl(item.url, folder).replace(/^\//, '');
+                const file = path.join(ROOT, rel);
+                assert.ok(fs.existsSync(file), rel);
+                assert.ok(fs.statSync(file).size < fs.statSync(original).size, `${rel} is smaller than the source`);
+            }
+            const fromRoot = context.slatesafeRenditionUrl('/' + item.url, 'thumbs');
+            assert.equal(fromRoot, '/' + context.slatesafeRenditionUrl(item.url, 'thumbs'));
+        }
+    }
+    assert.ok(images >= 18, 'both galleries are covered');
+    for (const rel of [CABLE_PDP, KIT_PDP, 'product.html']) {
+        const html = read(rel);
+        assert.match(html, /loading="lazy"/, rel);
+        assert.match(html, /decoding="async"/, rel);
+        assert.match(html, /mainSrcset\(item\.url\)/, rel);
+        assert.equal(/object-contain"\s+loading="lazy"/.test(html), false, `${rel} hero image is not lazy`);
+    }
+    assert.equal(read('cart.js').includes('Item added to cart!'), false);
+});

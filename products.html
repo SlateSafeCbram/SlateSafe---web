@@ -187,17 +187,17 @@
     
     <!-- Page Header -->
     <div class="bg-gray-100 dark:bg-slate-dark border-b border-gray-200 dark:border-gray-800">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div class="catalog-intro max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
             <h1 class="text-4xl md:text-5xl font-bold mb-4 text-gray-900 dark:text-white">Flat USB-C Ribbon Cable &amp; Tab A11+ / A9+ Enclosure Kit</h1>
             <p class="text-xl text-gray-600 dark:text-gray-400">First-party tablet enclosures and cables for visitor kiosks, POS, and wall mounts</p>
         </div>
     </div>
     
     <!-- Products Section -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12" x-data="productsPage">
+    <main class="catalog-main max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12" x-data="productsPage">
         
         <!-- Filter and Sort Controls -->
-        <div class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div class="catalog-controls mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div class="flex flex-wrap gap-4">
                 <label class="text-gray-700 dark:text-gray-300">Filter:</label>
                 <select x-model="filterCategory" class="px-4 py-2 bg-white dark:bg-slate-dark border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-gray-300 focus:outline-none focus:border-brand-orange">
@@ -231,7 +231,7 @@
             <a href="/product/flat-90-degree-usb-c-ribbon-extension-cable/"
                x-show="filterCategory === 'all' || filterCategory === 'cables'"
                class="bg-white dark:bg-slate-deep rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 hover:border-brand-orange transition-all hover:shadow-2xl group">
-                <div class="h-64 bg-gray-200 dark:bg-slate-dark flex items-center justify-center relative overflow-hidden">
+                <div class="catalog-card-media h-64 bg-gray-200 dark:bg-slate-dark flex items-center justify-center relative overflow-hidden">
                     <img src="images/flat-cable-macro.png"
                          alt="Flat USB-C Ribbon Cable, 90° Right-Angle FPC Extension (20cm)"
                          class="w-full h-full object-contain">
@@ -239,9 +239,9 @@
                         Featured
                     </div>
                 </div>
-                <div class="p-6">
+                <div class="catalog-card-body p-6">
                     <h3 class="text-xl font-semibold mb-2 text-gray-900 dark:text-white group-hover:text-brand-orange transition-colors">Flat USB-C Ribbon Cable, 90° Right-Angle FPC Extension (20cm)</h3>
-                    <p class="text-2xl font-bold text-brand-orange mb-4">$11.99</p>
+                    <p class="catalog-price text-2xl font-bold text-brand-orange mb-4">$11.99</p>
                     <div class="flex items-center text-sm text-gray-600 dark:text-gray-400 group-hover:text-brand-orange dark:group-hover:text-white transition-colors">
                         <span>View Details</span>
                         <svg class="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -253,7 +253,7 @@
             <a href="/product/tablet-enclosure-kit-samsung-tab-a9/"
                x-show="filterCategory === 'all' || filterCategory === 'enclosures'"
                class="bg-white dark:bg-slate-deep rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 hover:border-brand-orange transition-all hover:shadow-2xl group">
-                <div class="h-64 bg-gray-200 dark:bg-slate-dark flex items-center justify-center relative overflow-hidden">
+                <div class="catalog-card-media h-64 bg-gray-200 dark:bg-slate-dark flex items-center justify-center relative overflow-hidden">
                     <img src="images/samsung-tab-a9.png"
                          alt="Tablet Enclosure Kit - Samsung Tab A11+ / A9+"
                          class="w-full h-full object-contain">
@@ -261,9 +261,9 @@
                         Featured
                     </div>
                 </div>
-                <div class="p-6">
+                <div class="catalog-card-body p-6">
                     <h3 class="text-xl font-semibold mb-2 text-gray-900 dark:text-white group-hover:text-brand-orange transition-colors">Tablet Enclosure Kit - Samsung Tab A11+ / A9+</h3>
-                    <p class="text-2xl font-bold text-brand-orange mb-4">$56.00</p>
+                    <p class="catalog-price text-2xl font-bold text-brand-orange mb-4">$56.00</p>
                     <div class="flex items-center text-sm text-gray-600 dark:text-gray-400 group-hover:text-brand-orange dark:group-hover:text-white transition-colors">
                         <span>View Details</span>
                         <svg class="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -463,18 +463,18 @@
          x-transition:leave="transition ease-in duration-200"
          x-transition:leave-start="translate-y-0 opacity-100"
          x-transition:leave-end="translate-y-full opacity-0"
-         class="fixed bottom-0 left-0 right-0 z-50 bg-header-blue border-t-2 border-brand-orange shadow-2xl"
+         class="cookie-consent fixed bottom-0 left-0 right-0 z-50 bg-header-blue border-t-2 border-brand-orange shadow-2xl"
          style="display: none;">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-8">
-            <div class="flex flex-col md:flex-row items-start md:items-center justify-center gap-6">
+        <div class="cookie-consent-inner max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-8">
+            <div class="cookie-consent-row flex flex-col md:flex-row items-start md:items-center justify-center gap-6">
                 <div class="flex-1 max-w-3xl">
                     <h3 class="text-lg font-semibold text-white mb-3">Cookie Consent</h3>
                     <p class="text-sm text-gray-200 leading-relaxed mb-4">
                         We use cookies to analyze site usage and improve your experience. By clicking "Accept", you consent to our use of cookies. 
-                        <a href="privacy-policy.html" class="text-brand-orange hover:text-brand-orange/80 underline">Learn more in our Privacy Policy</a>.
+                        <a href="privacy-policy.html" class="cookie-privacy text-brand-orange hover:text-brand-orange/80 underline">Learn more in our Privacy Policy</a>.
                     </p>
                 </div>
-                <div class="flex gap-3 flex-shrink-0">
+                <div class="cookie-actions flex gap-3 flex-shrink-0">
                     <button @click="$store.cookieConsent.reject(); bannerOpen = false;"
                             class="px-6 py-2 bg-transparent border-2 border-white text-white hover:bg-white/10 rounded-lg transition-colors font-medium">
                         Reject

@@ -711,16 +711,11 @@ document.addEventListener('alpine:init', () => {
                     this.openDrawer();
                 }
 
-                if (Alpine.store('toast')) {
-                    if (!quiet) {
-                        Alpine.store('toast').show('Item added to cart!', 'success');
-                    }
-                    if (capped) {
-                        Alpine.store('toast').show('Maximum quantity is 10.', 'error');
-                    }
-                    if (!quiet && this.cableBundleNotice) {
-                        Alpine.store('toast').show(this.cableBundleNotice, 'success');
-                    }
+                // The drawer is the confirmation. The fixed toast (top-20, z-70)
+                // sits on top of the first cart line (drawer is z-50).
+                // Bundle copy already renders in the drawer when it applies.
+                if (capped && Alpine.store('toast')) {
+                    Alpine.store('toast').show('Maximum quantity is 10.', 'error');
                 }
 
                 if (typeof SlateSafeAnalytics !== 'undefined') {

@@ -1,4 +1,20 @@
 // Product Gallery Component - local first-party media from products.json
+
+// Small files committed next to the source:
+//   images/products/SKU/01.jpg -> images/products/SKU/thumbs/01.jpg and .../w800/01.jpg
+//   images/flat-cable-macro.png -> images/thumbs/flat-cable-macro.jpg
+function slatesafeRenditionUrl(url, folder) {
+    if (!url || /^https?:\/\//i.test(url)) return '';
+    const clean = String(url).split(/[?#]/)[0];
+    const leading = clean.charAt(0) === '/' ? '/' : '';
+    const parts = clean.replace(/^\/+/, '').split('/');
+    const file = parts.pop();
+    if (!file) return '';
+    const base = file.replace(/\.(png|jpe?g|webp)$/i, '.jpg');
+    parts.push(folder, base);
+    return leading + parts.join('/');
+}
+
 document.addEventListener('alpine:init', () => {
     Alpine.data('productGallery', (productId, selectedVariantId = null, selectedVariantImage = null) => ({
         media: [],
@@ -76,7 +92,32 @@ document.addEventListener('alpine:init', () => {
             if (index >= 0 && index < this.media.length) {
                 this.userHasInteracted = true;
                 this.selectedIndex = index;
+                this.$nextTick(() => this.scrollThumbnailIntoView(index));
             }
+        },
+
+        // Keep the active thumb in the horizontal scroller. block:'nearest'
+        // avoids scrolling the page under the sticky header.
+        scrollThumbnailIntoView(index) {
+            const root = this.$root;
+            if (!root || typeof root.querySelectorAll !== 'function') return;
+            const btn = root.querySelectorAll('.gallery-thumbnail')[index];
+            if (!btn) return;
+            const scroller = btn.parentElement;
+            if (!scroller || typeof scroller.getBoundingClientRect !== 'function') {
+                btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                return;
+            }
+            const style = window.getComputedStyle(scroller);
+            const horizontal = style.overflowX === 'auto' || style.overflowX === 'scroll';
+            if (!horizontal) {
+                btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                return;
+            }
+            const scrollerRect = scroller.getBoundingClientRect();
+            const btnRect = btn.getBoundingClientRect();
+            const delta = btnRect.left - scrollerRect.left - (scroller.clientWidth - btnRect.width) / 2;
+            scroller.scrollTo({ left: Math.max(0, scroller.scrollLeft + delta), behavior: 'smooth' });
         },
 
         isRemoteCdn(url) {
@@ -98,7 +139,9 @@ document.addEventListener('alpine:init', () => {
 
         getThumbnailUrl(url) {
             if (!url) return '';
-            if (!this.isRemoteCdn(url)) return url;
+            if (!this.isRemoteCdn(url)) {
+                return slatesafeRenditionUrl(url, 'thumbs') || url;
+            }
             if (url.includes('?')) {
                 if (url.includes('width=')) {
                     return url.replace(/width=\d+/, 'width=200');
@@ -106,6 +149,14 @@ document.addEventListener('alpine:init', () => {
                 return `${url}&width=200`;
             }
             return `${url}?width=200`;
+        },
+
+        // 800px rendition plus the original. Empty for remote URLs.
+        mainSrcset(url) {
+            if (!url || this.isRemoteCdn(url)) return '';
+            const medium = slatesafeRenditionUrl(url, 'w800');
+            if (!medium) return '';
+            return `${medium} 800w, ${url} 1600w`;
         },
 
         getSelectedMedia() {
