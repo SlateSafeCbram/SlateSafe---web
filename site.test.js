@@ -150,3 +150,103 @@ test('no saved consent means no gtag until Accept', () => {
     listeners[0]({ detail: { consented: true, type: 'accepted' } });
     assert.equal(appended.length, 1, 'a second Accept does not load gtag again');
 });
+
+test('sticky header offset is applied to scroll anchors', () => {
+    const css = read('src/input.css');
+    assert.match(css, /--site-header-offset:\s*65px/);
+    assert.match(css, /scroll-padding-top:\s*var\(--site-header-offset\)/);
+    assert.match(css, /\.gallery-thumbnail\s*\{\s*scroll-margin-top:\s*var\(--site-header-offset\)/);
+    assert.doesNotMatch(css, /:target\s*,|#contact\s*\{/);
+    const built = read('dist/output.css');
+    assert.match(built, /scroll-padding-top:var\(--site-header-offset\)/);
+    assert.doesNotMatch(built, /:target[,{]|#contact\{/);
+});
+
+test('cookie privacy link is a marked 44px target and GA still waits for consent', () => {
+    let banners = 0;
+    for (const rel of htmlFiles()) {
+        const html = read(rel);
+        if (!html.includes('Learn more in our Privacy Policy')) continue;
+        banners += 1;
+        assert.match(html, /class="cookie-privacy [^"]*">Learn more in our Privacy Policy/, rel);
+        assert.match(html, /cookieConsent\.accept\(\)/, rel);
+        assert.match(html, /SlateSafeAnalytics\.init\(\)/, rel);
+    }
+    assert.ok(banners >= 9, 'cookie banner is on the public pages that had one');
+    assert.match(read('src/input.css'), /\.cookie-privacy\s*\{[^}]*min-height:\s*44px/);
+    assert.match(read('analytics.js'), /hasConsented/);
+});
+
+test('PDP galleries use generated thumbs and do not lazy-load the visible hero', () => {
+    const js = read('product-gallery.js');
+    const fn = js.slice(0, js.indexOf('document.addEventListener'));
+    const context = {};
+    vm.runInNewContext(fn, context);
+    const products = JSON.parse(read('products.json')).products;
+    let images = 0;
+    for (const product of products) {
+        for (const item of product.media || []) {
+            if ((item.type || 'IMAGE').toUpperCase() !== 'IMAGE') continue;
+            images += 1;
+            const original = path.join(ROOT, item.url);
+            for (const folder of ['thumbs', 'w800']) {
+                const rel = context.slatesafeRenditionUrl(item.url, folder).replace(/^\//, '');
+                const file = path.join(ROOT, rel);
+                assert.ok(fs.existsSync(file), rel);
+                assert.ok(fs.statSync(file).size < fs.statSync(original).size, `${rel} is smaller than the source`);
+            }
+            const fromRoot = context.slatesafeRenditionUrl('/' + item.url, 'thumbs');
+            assert.equal(fromRoot, '/' + context.slatesafeRenditionUrl(item.url, 'thumbs'));
+            const srcset = context.slatesafeSrcset('/' + item.url);
+            assert.ok(srcset, `${item.url} has a srcset`);
+            const parts = srcset.split(',').map((part) => part.trim().split(/\s+/));
+            assert.equal(parts.length, 2, item.url);
+            for (const [candidate, descriptor] of parts) {
+                const claimed = Number(descriptor.replace(/w$/, ''));
+                const file = path.join(ROOT, candidate.replace(/^\//, ''));
+                assert.equal(claimed, imageWidth(file), `${candidate} descriptor`);
+            }
+        }
+    }
+    assert.equal(
+        context.slatesafeSrcset('/images/products/CAB-RA20CM-MF-BLK-V1/03-white-full-length.jpg'),
+        '/images/products/CAB-RA20CM-MF-BLK-V1/w800/03-white-full-length.jpg 600w, /images/products/CAB-RA20CM-MF-BLK-V1/03-white-full-length.jpg 1600w'
+    );
+    assert.match(context.slatesafeSrcset('/images/flat-cable-macro.png'), /flat-cable-macro\.png 1024w$/);
+    assert.match(context.slatesafeSrcset('/images/samsung-tab-a9.png'), /samsung-tab-a9\.png 1195w$/);
+    assert.ok(images >= 18, 'both galleries are covered');
+    for (const rel of [CABLE_PDP, KIT_PDP, 'product.html']) {
+        const html = read(rel);
+        assert.match(html, /loading="lazy"/, rel);
+        assert.match(html, /decoding="async"/, rel);
+        assert.match(html, /mainSrcset\(item\.url\)/, rel);
+        assert.equal(/object-contain"\s+loading="lazy"/.test(html), false, `${rel} hero image is not lazy`);
+    }
+    const cart = read('cart.js');
+    assert.match(cart, /aria-live', 'polite'/);
+    assert.match(cart, /Item added to cart!/);
+    assert.match(cart, /Item added to cart! \$\{this\.cableBundleNotice\}/);
+    assert.equal(cart.includes("show('Item added to cart!'"), false, 'success stays off the visible toast');
+});
+
+function imageWidth(file) {
+    const data = fs.readFileSync(file);
+    if (data[0] === 0xff && data[1] === 0xd8) {
+        let i = 2;
+        while (i < data.length - 8) {
+            if (data[i] !== 0xff) {
+                i += 1;
+                continue;
+            }
+            while (i < data.length && data[i] === 0xff) i += 1;
+            const marker = data[i];
+            i += 1;
+            if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+                return data.readUInt16BE(i + 5);
+            }
+            if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+            i += data.readUInt16BE(i);
+        }
+    }
+    throw new Error(`no width for ${file}`);
+}

@@ -8,6 +8,30 @@
 const SLATESAFE_CART_KEY = 'slatesafe_cart';
 const SLATESAFE_CATALOG_URL = '/products.json';
 
+// Screen-reader announcement. The visible toast covers the cart drawer,
+// so a successful add is spoken here and not shown.
+function slatesafeAnnounce(message) {
+    if (typeof document === 'undefined' || !message) return;
+    let el = document.getElementById('slatesafe-cart-status');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'slatesafe-cart-status';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.setAttribute('aria-atomic', 'true');
+        el.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
+        (document.body || document.documentElement).appendChild(el);
+    }
+    const text = String(message);
+    el.textContent = '';
+    const apply = () => { el.textContent = text; };
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(apply);
+    } else {
+        apply();
+    }
+}
+
 function slatesafeMediaUrl(path) {
     if (!path) return '';
     if (/^https?:\/\//i.test(path)) return path;
@@ -711,16 +735,16 @@ document.addEventListener('alpine:init', () => {
                     this.openDrawer();
                 }
 
-                if (Alpine.store('toast')) {
-                    if (!quiet) {
-                        Alpine.store('toast').show('Item added to cart!', 'success');
-                    }
-                    if (capped) {
-                        Alpine.store('toast').show('Maximum quantity is 10.', 'error');
-                    }
-                    if (!quiet && this.cableBundleNotice) {
-                        Alpine.store('toast').show(this.cableBundleNotice, 'success');
-                    }
+                // The drawer is the visible confirmation. A fixed toast covers
+                // the first cart line, so success is announced for assistive
+                // tech only. The bundle sentence is included when it applies.
+                if (!quiet) {
+                    slatesafeAnnounce(this.cableBundleNotice
+                        ? `Item added to cart! ${this.cableBundleNotice}`
+                        : 'Item added to cart!');
+                }
+                if (capped && Alpine.store('toast')) {
+                    Alpine.store('toast').show('Maximum quantity is 10.', 'error');
                 }
 
                 if (typeof SlateSafeAnalytics !== 'undefined') {
