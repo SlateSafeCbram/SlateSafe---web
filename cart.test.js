@@ -13,7 +13,10 @@ const {
     slatesafeCheckoutRequestUrl,
     slatesafeBuyAnalytics,
     slatesafeClearCartIfCheckoutSession,
+    slatesafeRepeatedCheckout,
+    slatesafeCheckoutFailureMessage,
     CHECKOUT_CLIENT_ERROR,
+    CHECKOUT_RATE_LIMIT_MESSAGE,
     SLATESAFE_CART_KEY,
     SESSION_MAX_QTY
 } = require('./cart');
@@ -227,6 +230,52 @@ test('checkout failure copy points buyers to support', () => {
     );
     const worker = fs.readFileSync(path.join(ROOT, 'worker', 'src', 'checkout.js'), 'utf8');
     assert.match(worker, /Unable to start checkout\./);
+});
+
+test('a second checkout click while busy is ignored', () => {
+    assert.deepEqual(slatesafeRepeatedCheckout(true), { pending: true });
+    assert.equal(slatesafeRepeatedCheckout(false), null);
+    const source = fs.readFileSync(path.join(ROOT, 'cart.js'), 'utf8');
+    const session = source.slice(
+        source.indexOf('async checkoutSession'),
+        source.indexOf('async postCheckoutSession')
+    );
+    const checkout = source.slice(source.indexOf('async checkout()'), source.indexOf('async checkoutItem'));
+    assert.match(session, /slatesafeRepeatedCheckout\(this\.checkoutBusy\)/);
+    assert.match(checkout, /slatesafeRepeatedCheckout\(this\.checkoutBusy\)/);
+    assert.equal(session.includes('CHECKOUT_CLIENT_ERROR'), false);
+    assert.equal(session.includes('Alpine.store(\'toast\')'), false);
+    assert.equal(checkout.includes('CHECKOUT_CLIENT_ERROR'), false);
+});
+
+test('checkout codes map to buyer copy and unknown codes stay generic', () => {
+    assert.equal(
+        slatesafeCheckoutFailureMessage({ code: 'rate_limited', error: 'Unable to start checkout.' }),
+        CHECKOUT_RATE_LIMIT_MESSAGE
+    );
+    assert.equal(CHECKOUT_RATE_LIMIT_MESSAGE, 'Too many tries, please wait a minute and try again.');
+    for (const code of ['bad_request', 'forbidden_origin', 'method_not_allowed', 'checkout_failed', 'rate_limit_unavailable', 'stripe_error']) {
+        assert.equal(slatesafeCheckoutFailureMessage({ code, error: 'sk_live_should_not_show' }), CHECKOUT_CLIENT_ERROR);
+    }
+    assert.equal(slatesafeCheckoutFailureMessage(null), CHECKOUT_CLIENT_ERROR);
+    assert.equal(slatesafeCheckoutFailureMessage({}), CHECKOUT_CLIENT_ERROR);
+    assert.equal(slatesafeCheckoutFailureMessage({ error: 'No such price' }), CHECKOUT_CLIENT_ERROR);
+    assert.equal(slatesafeCheckoutFailureMessage({ code: 429 }), CHECKOUT_CLIENT_ERROR);
+});
+
+test('checkout buttons stay disabled and say starting checkout while busy', () => {
+    const buttons = htmlFiles().filter((file) => fs.readFileSync(file, 'utf8').includes('$store.cart.checkout()'));
+    assert.ok(buttons.length >= 12);
+    for (const file of buttons) {
+        const html = fs.readFileSync(file, 'utf8');
+        const rel = path.relative(ROOT, file);
+        assert.match(html, /:disabled="\$store\.cart\.checkoutBusy"/, rel);
+        assert.match(
+            html,
+            /x-text="\$store\.cart\.checkoutBusy \? 'Starting checkout…' : 'Checkout'"/,
+            rel
+        );
+    }
 });
 
 test('cart drawers show line totals, stop at 10, and mention kit shipping', () => {

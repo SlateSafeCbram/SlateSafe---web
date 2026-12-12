@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {
     BUY_SUCCESS_URL,
     CLIENT_ERROR,
+    ERROR_CODE,
     CUSTOM_TEXT_MAX,
     SHIPPING_NOTICE_URL,
     SUCCESS_URL,
@@ -182,6 +183,7 @@ test('CORS allows only the site origins and POST', async () => {
     assert.equal(ok.response.status, 200);
     assert.equal(ok.response.headers.get('access-control-allow-origin'), 'https://slatesafe.com');
     assert.equal(ok.json.url, 'https://checkout.stripe.com/c/pay/cs_test_123');
+    assert.equal(Object.prototype.hasOwnProperty.call(ok.json, 'code'), false);
 
     const www = await post(handler, env, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }], {
         origin: 'https://www.slatesafe.com'
@@ -194,7 +196,7 @@ test('CORS allows only the site origins and POST', async () => {
     });
     assert.equal(evil.response.status, 403);
     assert.equal(evil.response.headers.get('access-control-allow-origin'), null);
-    assert.equal(evil.json.error, CLIENT_ERROR);
+    assert.deepEqual(evil.json, { error: CLIENT_ERROR, code: ERROR_CODE.forbiddenOrigin });
 
     const options = await post(handler, env, null, {}, 'OPTIONS');
     assert.equal(options.response.status, 204);
@@ -202,6 +204,7 @@ test('CORS allows only the site origins and POST', async () => {
 
     const get = await post(handler, env, null, {}, 'GET');
     assert.equal(get.response.status, 405);
+    assert.equal(get.json.code, ERROR_CODE.methodNotAllowed);
     assert.equal(calls.length, 2);
 });
 
@@ -222,15 +225,28 @@ test('the handler rejects a bad cart without calling Stripe and hides Stripe err
     const { handler, env } = makeHandler(stripe);
     const bad = await post(handler, env, [{ sku: 'NOPE', qty: 1 }]);
     assert.equal(bad.response.status, 400);
-    assert.equal(bad.json.error, CLIENT_ERROR);
+    assert.deepEqual(bad.json, { error: CLIENT_ERROR, code: ERROR_CODE.badRequest });
     assert.equal(JSON.stringify(bad.json).includes('sk_live'), false);
     assert.equal(called, false);
 
-    const boom = await post(handler, env, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
+    const logs = [];
+    const originalError = console.error;
+    console.error = (...args) => {
+        logs.push(args.map((part) => String(part)).join(' '));
+    };
+    let boom;
+    try {
+        boom = await post(handler, env, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
+    } finally {
+        console.error = originalError;
+    }
     assert.equal(boom.response.status, 500);
-    assert.equal(boom.json.error, CLIENT_ERROR);
+    assert.deepEqual(boom.json, { error: CLIENT_ERROR, code: ERROR_CODE.checkoutFailed });
     assert.equal(boom.text.includes('sk_live'), false);
     assert.equal(boom.text.includes('price_'), false);
+    assert.equal(boom.text.includes('StripeInvalidRequestError'), false);
+    assert.deepEqual(logs, ['checkout_failed checkout_failed']);
+    assert.equal(logs.join('\n').includes('sk_live'), false);
 });
 
 test('oversized bodies are rejected', async () => {
@@ -240,6 +256,8 @@ test('oversized bodies are rejected', async () => {
     const huge = 'x'.repeat(5000);
     const result = await post(handler, env, huge, { 'content-length': '5000' });
     assert.equal(result.response.status, 413);
+    assert.equal(result.json.code, ERROR_CODE.badRequest);
+    assert.equal(result.json.error, CLIENT_ERROR);
 });
 
 test('a stream larger than 4096 bytes is rejected when content-length is absent', async () => {
@@ -271,7 +289,9 @@ test('a stream larger than 4096 bytes is rejected when content-length is absent'
         duplex: 'half'
     });
     const response = await handler(request, env);
+    const body = await response.json();
     assert.equal(response.status, 413);
+    assert.deepEqual(body, { error: CLIENT_ERROR, code: ERROR_CODE.badRequest });
     assert.equal(called, false);
 });
 
@@ -297,6 +317,7 @@ test('the rate-limit binding keys on CF-Connecting-IP and fails closed', async (
     });
     const denied = await post(limited, limitedEnv, [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]);
     assert.equal(denied.response.status, 429);
+    assert.deepEqual(denied.json, { error: CLIENT_ERROR, code: ERROR_CODE.rateLimited });
     assert.deepEqual(keys, ['203.0.113.5']);
     assert.equal(called, false);
 
@@ -306,7 +327,7 @@ test('the rate-limit binding keys on CF-Connecting-IP and fails closed', async (
         [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]
     );
     assert.equal(unbound.response.status, 500);
-    assert.equal(unbound.json.error, CLIENT_ERROR);
+    assert.deepEqual(unbound.json, { error: CLIENT_ERROR, code: ERROR_CODE.rateLimitUnavailable });
     assert.equal(called, false);
 
     const broken = await post(
@@ -319,6 +340,8 @@ test('the rate-limit binding keys on CF-Connecting-IP and fails closed', async (
         [{ sku: 'CAB-RA20CM-MF-BLK-V1', qty: 1 }]
     );
     assert.equal(broken.response.status, 500);
+    assert.deepEqual(broken.json, { error: CLIENT_ERROR, code: ERROR_CODE.rateLimitUnavailable });
+    assert.equal(broken.text.includes('binding down'), false);
     assert.equal(called, false);
 });
 
@@ -430,6 +453,26 @@ test('wrangler.toml sets the rate-limit binding and commits no account or secret
     assert.equal(/^\s*(STRIPE_SECRET_KEY|PRICE_CABLE|PRICE_KIT)\s*=/m.test(toml), false);
     assert.match(toml, /preview_urls = false/);
     assert.match(toml, /name = "slatesafe-checkout-test"/);
+    const logsAt = toml.indexOf('# Workers Logs (free tier) so checkout failures are attributable.');
+    const rateAt = toml.indexOf('# Workers Rate Limiting binding');
+    assert.ok(logsAt !== -1 && rateAt !== -1 && logsAt < rateAt);
+    assert.match(toml, /\[observability\]\r?\nenabled = true/);
+    const envHeader = toml.indexOf('\n[env.test]\n');
+    assert.ok(envHeader !== -1);
+    const top = toml.slice(0, envHeader);
+    assert.match(top, /\[triggers\]\r?\ncrons = \["\*\/10 \* \* \* \*"\]/);
+    const testEnv = toml.slice(envHeader);
+    assert.equal(testEnv.includes('crons'), false);
+    assert.equal(testEnv.includes('[triggers]'), false);
+    assert.equal(testEnv.includes('[observability]'), false);
+    const checkoutSource = fs.readFileSync(new URL('./checkout.js', import.meta.url), 'utf8');
+    assert.match(checkoutSource, /console\.error\('checkout_failed', ERROR_CODE\.checkoutFailed\)/);
+    assert.match(checkoutSource, /console\.error\('checkout_misconfigured', ERROR_CODE\.checkoutFailed\)/);
+    assert.match(checkoutSource, /console\.error\('checkout_bad_redirect', ERROR_CODE\.checkoutFailed\)/);
+    assert.match(
+        checkoutSource,
+        /console\.error\(\s*rate === 'unbound' \? 'checkout_rate_limit_unbound' : 'checkout_rate_limit_failed',\s*ERROR_CODE\.rateLimitUnavailable\s*\)/
+    );
 });
 
 const CHRISTMAS = JSON.parse(fs.readFileSync(new URL('../../shipping-notice.json', import.meta.url), 'utf8'));

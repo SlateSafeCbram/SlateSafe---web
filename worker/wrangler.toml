@@ -16,6 +16,15 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
 
+# Workers Logs (free tier) so checkout failures are attributable.
+[observability]
+enabled = true
+
+# Free-tier keep-warm for the top-level script. The scheduled handler
+# does not call Stripe or the checkout rate limiter.
+[triggers]
+crons = ["*/10 * * * *"]
+
 # Workers Rate Limiting binding (GA). 8 requests / 60 seconds per key
 # per Cloudflare location. namespace_id is an account-wide counter id.
 [[ratelimits]]
