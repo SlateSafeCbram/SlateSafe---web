@@ -42,7 +42,7 @@ Customer-facing copy says checkout is a secure Stripe Checkout page reached from
 
 Secrets are per script. `wrangler secret put NAME --env test` does not set production, and a production secret does not appear on the test worker.
 
-Top-level `[observability]` turns on Workers Logs (free tier). Top-level `[triggers]` runs `*/10 * * * *`. The scheduled handler only marks the isolate warm. It does not call Stripe and does not use `CHECKOUT_RATE_LIMITER`. `[env.test]` does not set a cron. GET still returns 405, so there is no extra health route and POST origin checks are unchanged. The 2026-11-28 production deploy already has Workers Logs. The cron and the error `code` field go live on the next deploy after merge.
+Top-level `[observability]` turns on Workers Logs (free tier). Top-level `[triggers]` runs `*/10 * * * *` on the production script. Wrangler inherits that schedule into named environments, so `[env.test.triggers]` sets `crons = []` and a test deploy does not install the keep-warm cron. The scheduled handler only marks the isolate warm. It does not call Stripe and does not use `CHECKOUT_RATE_LIMITER`. GET still returns 405, so there is no extra health route and POST origin checks are unchanged. The 2026-11-28 production deploy already has Workers Logs. The cron and the error `code` field go live on the next deploy after merge.
 
 Wrangler 4.36.0 or later is required for the rate-limit binding. Run the commands from the `worker/` directory (or pass `--config worker/wrangler.toml` from the repo root).
 

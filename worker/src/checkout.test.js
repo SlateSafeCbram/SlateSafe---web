@@ -462,8 +462,8 @@ test('wrangler.toml sets the rate-limit binding and commits no account or secret
     const top = toml.slice(0, envHeader);
     assert.match(top, /\[triggers\]\r?\ncrons = \["\*\/10 \* \* \* \*"\]/);
     const testEnv = toml.slice(envHeader);
-    assert.equal(testEnv.includes('crons'), false);
-    assert.equal(testEnv.includes('[triggers]'), false);
+    assert.match(testEnv, /\[env\.test\.triggers\]\r?\ncrons = \[\]/);
+    assert.equal(testEnv.includes('*/10'), false);
     assert.equal(testEnv.includes('[observability]'), false);
     const checkoutSource = fs.readFileSync(new URL('./checkout.js', import.meta.url), 'utf8');
     assert.match(checkoutSource, /console\.error\('checkout_failed', ERROR_CODE\.checkoutFailed\)/);

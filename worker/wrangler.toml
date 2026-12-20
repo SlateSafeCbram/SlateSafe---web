@@ -40,6 +40,11 @@ name = "slatesafe-checkout-test"
 workers_dev = true
 preview_urls = false
 
+# Top-level [triggers] is inherited. An empty list keeps the keep-warm
+# cron off the test script.
+[env.test.triggers]
+crons = []
+
 # Own namespace so test traffic does not share the production counter.
 [[env.test.ratelimits]]
 name = "CHECKOUT_RATE_LIMITER"
