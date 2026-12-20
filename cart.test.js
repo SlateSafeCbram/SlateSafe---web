@@ -221,6 +221,11 @@ test('session buy posts one line and does not touch the saved cart', () => {
     assert.equal(buy.includes('persistCart'), false);
     assert.equal(buy.includes('recalculate'), false);
     assert.match(buy, /postCheckoutSession\(payload\.items, \{ buy: true \}\)/);
+    const busyAt = buy.indexOf('this.checkoutBusy = true');
+    const loadAt = buy.indexOf('await this.loadCatalog()');
+    assert.ok(busyAt !== -1 && loadAt !== -1 && busyAt < loadAt);
+    assert.match(buy, /if \(planned\.error\) \{\s*this\.checkoutBusy = false;/);
+    assert.match(buy, /if \(payload\.error\) \{\s*this\.checkoutBusy = false;/);
 });
 
 test('checkout failure copy points buyers to support', () => {

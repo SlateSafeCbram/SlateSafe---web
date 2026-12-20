@@ -552,8 +552,12 @@ document.addEventListener('alpine:init', () => {
         async buySessionQuantity(idOrHandle, quantity) {
             const repeated = slatesafeRepeatedCheckout(this.checkoutBusy);
             if (repeated) return repeated;
+            // Claim the button before the catalog await. A second Buy click
+            // during that load must not start another Checkout Session.
+            this.checkoutBusy = true;
             const planned = slatesafeSessionBuyQuantity(quantity);
             if (planned.error) {
+                this.checkoutBusy = false;
                 this.checkoutNotice = planned.error;
                 if (Alpine.store('toast')) {
                     Alpine.store('toast').show(planned.error, 'error');
@@ -564,6 +568,7 @@ document.addEventListener('alpine:init', () => {
             const product = this.findProduct(idOrHandle);
             const payload = slatesafeBuyPayload(product && product.sku, planned.quantity);
             if (payload.error) {
+                this.checkoutBusy = false;
                 this.checkoutNotice = payload.error;
                 if (Alpine.store('toast')) {
                     Alpine.store('toast').show(payload.error, 'error');
@@ -571,7 +576,6 @@ document.addEventListener('alpine:init', () => {
                 return payload;
             }
             // Buy posts only this product. The saved cart is not added to or cleared.
-            this.checkoutBusy = true;
             return this.postCheckoutSession(payload.items, { buy: true });
         },
 
