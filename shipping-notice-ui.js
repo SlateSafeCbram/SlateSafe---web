@@ -156,6 +156,8 @@ function renderSlots(result) {
     }
 }
 
+let latestHandlingDays = null;
+
 function updateJsonLd(handlingDays) {
     if (!Number.isInteger(handlingDays) || handlingDays < 1) return;
     for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -171,6 +173,16 @@ function updateJsonLd(handlingDays) {
         }
     }
 }
+
+function refreshProductJsonLd() {
+    try {
+        updateJsonLd(latestHandlingDays);
+    } catch (error) {
+        // Authored JSON-LD stays in place.
+    }
+}
+
+window.slatesafeRefreshProductJsonLd = refreshProductJsonLd;
 
 async function main() {
     if (!document.body) return;
@@ -198,6 +210,7 @@ async function main() {
     }
 
     const result = evaluateShippingNotice(config, now);
+    latestHandlingDays = result.handlingDays;
     renderPreview(previewLabel);
     renderBanner(result, Boolean(previewLabel));
     renderSlots(result);

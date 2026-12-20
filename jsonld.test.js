@@ -166,6 +166,18 @@ test('product JSON-LD parses, matches products.json prices, and matches the ship
         for (const productLd of products) {
             const product = bySku.get(productLd.sku);
             assert.ok(product, `${rel} sku ${productLd.sku} is in products.json`);
+            assert.equal(productLd.sku, product.sku, `${product.sku} sku is unchanged`);
+            assert.equal(product.mpn, product.sku, `${product.sku} catalog mpn`);
+            assert.equal(productLd.mpn, product.mpn, `${product.sku} mpn`);
+            assert.deepEqual(productLd.brand, { '@type': 'Brand', name: 'SlateSafe' }, `${product.sku} brand`);
+            assert.equal(productLd.gtin, undefined, `${product.sku} has no gtin`);
+            assert.equal(productLd.gtin13, undefined, `${product.sku} has no gtin13`);
+            assert.equal(
+                Object.keys(productLd).some((key) => key.toLowerCase().includes('gtin')),
+                false,
+                `${product.sku} has no gtin field`
+            );
+            assert.equal(productLd.image, `https://slatesafe.com/${product.image}`, `${product.sku} schema image`);
             const offer = productLd.offers;
             assert.equal(offer['@type'], 'Offer');
             assert.equal(Number(offer.price), product.price, `${product.sku} offer price`);
@@ -283,5 +295,95 @@ test('policy page titles match the About and Contact pattern', () => {
         assert.equal(html.match(/<title>([^<]+)<\/title>/)[1], title, rel);
         assert.equal(html.match(/property="og:title" content="([^"]+)"/)[1], title, rel);
         assert.equal(html.includes('SlateSafe - Modern Tablet Solutions'), false, rel);
+    }
+});
+
+function extractFunction(source, name) {
+    const start = source.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `product.html defines ${name}`);
+    let depth = 0;
+    let opened = false;
+    for (let i = start; i < source.length; i++) {
+        const ch = source[i];
+        if (ch === '{') {
+            depth += 1;
+            opened = true;
+        } else if (ch === '}') {
+            depth -= 1;
+            if (opened && depth === 0) return source.slice(start, i + 1);
+        }
+    }
+    assert.fail(`product.html ${name} is missing its closing brace`);
+}
+
+function renderProductHtmlJsonLd(product) {
+    const html = read('product.html');
+    const ldSrc = extractFunction(html, 'slatesafeProductJsonLd');
+    const writeSrc = extractFunction(html, 'writeProductJsonLd');
+    const scripts = [];
+    const document = {
+        getElementById(id) {
+            return scripts.find((el) => el.id === id) || null;
+        },
+        createElement() {
+            return { type: '', id: '', textContent: '' };
+        },
+        head: {
+            appendChild(el) {
+                scripts.push(el);
+            }
+        }
+    };
+    const run = new Function(
+        'document',
+        'product',
+        `${ldSrc}\n${writeSrc}\nwriteProductJsonLd(product);`
+    );
+    run(document, product);
+    assert.equal(scripts.length, 1, `${product.handle} writes one JSON-LD script`);
+    assert.equal(scripts[0].type, 'application/ld+json');
+    assert.equal(scripts[0].id, 'product-jsonld');
+    let parsed;
+    try {
+        parsed = JSON.parse(scripts[0].textContent);
+    } catch (err) {
+        assert.fail(`${product.handle} JSON-LD is not valid JSON: ${err.message}`);
+    }
+    return parsed;
+}
+
+test('product.html JSON-LD for each handle has mpn and brand and no gtin', () => {
+    const data = JSON.parse(read('products.json'));
+    assert.equal(data.products.length, 2);
+    const staticBySku = new Map();
+    for (const rel of CANONICAL_PRODUCT_PAGES) {
+        const productLd = offersFrom(jsonLdBlocks(read(rel), rel))[0];
+        staticBySku.set(productLd.sku, productLd);
+    }
+
+    for (const product of data.products) {
+        const ld = renderProductHtmlJsonLd(product);
+        const staticLd = staticBySku.get(product.sku);
+        assert.ok(staticLd, `${product.handle} matches a static product page`);
+        assert.equal(ld['@context'], 'https://schema.org/');
+        assert.equal(ld['@type'], 'Product');
+        assert.equal(ld.sku, product.sku);
+        assert.equal(ld.mpn, product.mpn);
+        assert.equal(ld.mpn, staticLd.mpn);
+        assert.deepEqual(ld.brand, { '@type': 'Brand', name: 'SlateSafe' });
+        assert.equal(ld.name, product.title);
+        assert.equal(ld.name, staticLd.name);
+        assert.equal(ld.url, product.url);
+        assert.equal(ld.url, staticLd.url);
+        assert.equal(ld.description, product.description);
+        assert.equal(ld.image, undefined, `${product.handle} does not add a schema image`);
+        assert.equal(ld.gtin, undefined);
+        assert.equal(ld.gtin13, undefined);
+        assert.equal(
+            Object.keys(ld).some((key) => key.toLowerCase().includes('gtin')),
+            false
+        );
+        assert.equal(JSON.stringify(ld).toLowerCase().includes('gtin'), false);
+        assert.deepEqual(ld.offers, staticLd.offers, `${product.sku} offer matches the static page`);
     }
 });
