@@ -185,7 +185,7 @@ html {
 
   .pdp-crumb nav a {
     min-height: 2rem;
-    min-width: 2rem;
+    flex-shrink: 0;
   }
 
   .pdp-crumb nav {
