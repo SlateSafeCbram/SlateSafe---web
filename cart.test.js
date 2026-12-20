@@ -15,7 +15,10 @@ const {
     slatesafeClearCartIfCheckoutSession,
     slatesafeEstimatedShipping,
     slatesafeYoutubeThumb,
+    slatesafeRepeatedCheckout,
+    slatesafeCheckoutFailureMessage,
     CHECKOUT_CLIENT_ERROR,
+    CHECKOUT_RATE_LIMIT_MESSAGE,
     SLATESAFE_CART_KEY,
     SESSION_MAX_QTY,
     CABLE_ONLY_SHIPPING_USD
@@ -221,6 +224,11 @@ test('session buy posts one line and does not touch the saved cart', () => {
     assert.equal(buy.includes('persistCart'), false);
     assert.equal(buy.includes('recalculate'), false);
     assert.match(buy, /postCheckoutSession\(payload\.items, \{ buy: true \}\)/);
+    const busyAt = buy.indexOf('this.checkoutBusy = true');
+    const loadAt = buy.indexOf('await this.loadCatalog()');
+    assert.ok(busyAt !== -1 && loadAt !== -1 && busyAt < loadAt);
+    assert.match(buy, /if \(planned\.error\) \{\s*this\.checkoutBusy = false;/);
+    assert.match(buy, /if \(payload\.error\) \{\s*this\.checkoutBusy = false;/);
 });
 
 test('checkout failure copy points buyers to support', () => {
@@ -257,6 +265,52 @@ test('estimated cart shipping matches Stripe: $5.75 cable-only, free with a kit'
     assert.match(worker, /amount: 575, currency: 'usd'/);
     assert.equal(slatesafeYoutubeThumb('https://www.youtube.com/embed/kKh0tnXnm_Q'), 'https://i.ytimg.com/vi/kKh0tnXnm_Q/hqdefault.jpg');
     assert.equal(slatesafeYoutubeThumb('https://example.com/video'), '');
+});
+
+test('a second checkout click while busy is ignored', () => {
+    assert.deepEqual(slatesafeRepeatedCheckout(true), { pending: true });
+    assert.equal(slatesafeRepeatedCheckout(false), null);
+    const source = fs.readFileSync(path.join(ROOT, 'cart.js'), 'utf8');
+    const session = source.slice(
+        source.indexOf('async checkoutSession'),
+        source.indexOf('async postCheckoutSession')
+    );
+    const checkout = source.slice(source.indexOf('async checkout()'), source.indexOf('async checkoutItem'));
+    assert.match(session, /slatesafeRepeatedCheckout\(this\.checkoutBusy\)/);
+    assert.match(checkout, /slatesafeRepeatedCheckout\(this\.checkoutBusy\)/);
+    assert.equal(session.includes('CHECKOUT_CLIENT_ERROR'), false);
+    assert.equal(session.includes('Alpine.store(\'toast\')'), false);
+    assert.equal(checkout.includes('CHECKOUT_CLIENT_ERROR'), false);
+});
+
+test('checkout codes map to buyer copy and unknown codes stay generic', () => {
+    assert.equal(
+        slatesafeCheckoutFailureMessage({ code: 'rate_limited', error: 'Unable to start checkout.' }),
+        CHECKOUT_RATE_LIMIT_MESSAGE
+    );
+    assert.equal(CHECKOUT_RATE_LIMIT_MESSAGE, 'Too many tries, please wait a minute and try again.');
+    for (const code of ['bad_request', 'forbidden_origin', 'method_not_allowed', 'checkout_failed', 'rate_limit_unavailable', 'stripe_error']) {
+        assert.equal(slatesafeCheckoutFailureMessage({ code, error: 'sk_live_should_not_show' }), CHECKOUT_CLIENT_ERROR);
+    }
+    assert.equal(slatesafeCheckoutFailureMessage(null), CHECKOUT_CLIENT_ERROR);
+    assert.equal(slatesafeCheckoutFailureMessage({}), CHECKOUT_CLIENT_ERROR);
+    assert.equal(slatesafeCheckoutFailureMessage({ error: 'No such price' }), CHECKOUT_CLIENT_ERROR);
+    assert.equal(slatesafeCheckoutFailureMessage({ code: 429 }), CHECKOUT_CLIENT_ERROR);
+});
+
+test('checkout buttons stay disabled and say starting checkout while busy', () => {
+    const buttons = htmlFiles().filter((file) => fs.readFileSync(file, 'utf8').includes('$store.cart.checkout()'));
+    assert.ok(buttons.length >= 12);
+    for (const file of buttons) {
+        const html = fs.readFileSync(file, 'utf8');
+        const rel = path.relative(ROOT, file);
+        assert.match(html, /:disabled="\$store\.cart\.checkoutBusy"/, rel);
+        assert.match(
+            html,
+            /x-text="\$store\.cart\.checkoutBusy \? 'Starting checkout…' : 'Checkout'"/,
+            rel
+        );
+    }
 });
 
 test('cart drawers show line totals, stop at 10, and mention kit shipping', () => {

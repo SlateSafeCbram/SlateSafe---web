@@ -88,6 +88,18 @@ const CABLE_ONLY_SHIPPING_USD = 5.75;
 const CABLE_BUNDLE_NOTICE = 'Heads up: the enclosure kit in your cart already includes a USB-C cable. Adding the standalone cable means this order would include 2 cables.';
 const SESSION_MAX_QTY = 10;
 const CHECKOUT_CLIENT_ERROR = "We couldn't start checkout. Please try again, or email support@slatesafe.com.";
+const CHECKOUT_RATE_LIMIT_MESSAGE = 'Too many tries, please wait a minute and try again.';
+
+function slatesafeRepeatedCheckout(checkoutBusy) {
+    if (checkoutBusy) return { pending: true };
+    return null;
+}
+
+function slatesafeCheckoutFailureMessage(data) {
+    const code = data && typeof data.code === 'string' ? data.code : '';
+    if (code === 'rate_limited') return CHECKOUT_RATE_LIMIT_MESSAGE;
+    return CHECKOUT_CLIENT_ERROR;
+}
 
 function slatesafeCheckoutSettings() {
     const config = (typeof window !== 'undefined' && window.SLATESAFE_CHECKOUT) || {};
@@ -585,11 +597,14 @@ document.addEventListener('alpine:init', () => {
         },
 
         async buySessionQuantity(idOrHandle, quantity) {
-            if (this.checkoutBusy) {
-                return { pending: true };
-            }
+            const repeated = slatesafeRepeatedCheckout(this.checkoutBusy);
+            if (repeated) return repeated;
+            // Claim the button before the catalog await. A second Buy click
+            // during that load must not start another Checkout Session.
+            this.checkoutBusy = true;
             const planned = slatesafeSessionBuyQuantity(quantity);
             if (planned.error) {
+                this.checkoutBusy = false;
                 this.checkoutNotice = planned.error;
                 if (Alpine.store('toast')) {
                     Alpine.store('toast').show(planned.error, 'error');
@@ -600,6 +615,7 @@ document.addEventListener('alpine:init', () => {
             const product = this.findProduct(idOrHandle);
             const payload = slatesafeBuyPayload(product && product.sku, planned.quantity);
             if (payload.error) {
+                this.checkoutBusy = false;
                 this.checkoutNotice = payload.error;
                 if (Alpine.store('toast')) {
                     Alpine.store('toast').show(payload.error, 'error');
@@ -607,14 +623,12 @@ document.addEventListener('alpine:init', () => {
                 return payload;
             }
             // Buy posts only this product. The saved cart is not added to or cleared.
-            this.checkoutBusy = true;
             return this.postCheckoutSession(payload.items, { buy: true });
         },
 
         async checkoutSession() {
-            if (this.checkoutBusy) {
-                return { error: CHECKOUT_CLIENT_ERROR };
-            }
+            const repeated = slatesafeRepeatedCheckout(this.checkoutBusy);
+            if (repeated) return repeated;
             return this.postCheckoutSession();
         },
 
@@ -664,26 +678,28 @@ document.addEventListener('alpine:init', () => {
                 }
                 const url = data && data.url;
                 if (!response.ok || typeof url !== 'string' || !url.startsWith('https://checkout.stripe.com/')) {
-                    this.checkoutBusy = false;
-                    this.checkoutNotice = CHECKOUT_CLIENT_ERROR;
-                    if (Alpine.store('toast')) {
-                        Alpine.store('toast').show(CHECKOUT_CLIENT_ERROR, 'error');
-                    }
-                    return { error: CHECKOUT_CLIENT_ERROR };
+                    return this.failCheckoutStart(data);
                 }
                 window.location.assign(url);
                 return { url };
             } catch (err) {
-                this.checkoutBusy = false;
-                this.checkoutNotice = CHECKOUT_CLIENT_ERROR;
-                if (Alpine.store('toast')) {
-                    Alpine.store('toast').show(CHECKOUT_CLIENT_ERROR, 'error');
-                }
-                return { error: CHECKOUT_CLIENT_ERROR };
+                return this.failCheckoutStart(null);
             }
         },
 
+        failCheckoutStart(data) {
+            const message = slatesafeCheckoutFailureMessage(data);
+            this.checkoutBusy = false;
+            this.checkoutNotice = message;
+            if (Alpine.store('toast')) {
+                Alpine.store('toast').show(message, 'error');
+            }
+            return { error: message };
+        },
+
         async checkout() {
+            const repeated = slatesafeRepeatedCheckout(this.checkoutBusy);
+            if (repeated) return repeated;
             if (this.sessionCheckout) {
                 return this.checkoutSession();
             }
@@ -918,7 +934,10 @@ if (typeof module !== 'undefined' && module.exports) {
         slatesafeClearCartIfCheckoutSession,
         slatesafeEstimatedShipping,
         slatesafeYoutubeThumb,
+        slatesafeRepeatedCheckout,
+        slatesafeCheckoutFailureMessage,
         CHECKOUT_CLIENT_ERROR,
+        CHECKOUT_RATE_LIMIT_MESSAGE,
         SESSION_MAX_QTY,
         SLATESAFE_CART_KEY,
         CABLE_ONLY_SHIPPING_USD

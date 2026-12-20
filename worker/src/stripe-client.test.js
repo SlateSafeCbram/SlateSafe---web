@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import fs from 'node:fs';
+import worker, {
     CHECKOUT_MAX_DURATION_MS,
     STRIPE_CLIENT_OPTIONS,
     STRIPE_RETRY_DELAY_MS,
-    createStripeClient
+    createStripeClient,
+    warmCheckoutIsolate
 } from './index.js';
 
 test('Stripe client uses fetch, a 4s timeout, and one retry inside a 10s budget', () => {
@@ -24,4 +26,27 @@ test('Stripe client uses fetch, a 4s timeout, and one retry inside a 10s budget'
     assert.equal(client.getApiField('maxNetworkRetries'), 1);
     assert.equal(client.getTelemetryEnabled(), false);
     assert.equal(client.getApiField('httpClient').constructor.name, 'FetchHttpClient');
+});
+
+test('scheduled keep-warm does not call Stripe or the rate limiter', async () => {
+    let touched = false;
+    const env = new Proxy({}, {
+        get() {
+            touched = true;
+            return undefined;
+        }
+    });
+    const ctx = {
+        waitUntil() {
+            touched = true;
+        }
+    };
+    await worker.scheduled({ cron: '*/10 * * * *' }, env, ctx);
+    assert.equal(touched, false);
+    assert.deepEqual(warmCheckoutIsolate(), { ok: true });
+
+    const source = fs.readFileSync(new URL('./index.js', import.meta.url), 'utf8');
+    const scheduled = source.slice(source.indexOf('async scheduled'), source.lastIndexOf('}'));
+    assert.equal(/stripe|getStripe|CHECKOUT_RATE_LIMITER|\.limit\(/.test(scheduled), false);
+    assert.match(scheduled, /warmCheckoutIsolate\(\)/);
 });
