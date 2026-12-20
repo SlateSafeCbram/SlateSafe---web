@@ -82,6 +82,9 @@ const STANDALONE_CABLE_IDS = new Set([
     'CAB-RA20CM-MF-BLK-V1',
     'flat-90-degree-usb-c-ribbon-extension-cable'
 ]);
+// Matches worker/src/checkout.js shippingOption: kit in the cart ships free,
+// cable-only orders are USPS Ground at $5.75.
+const CABLE_ONLY_SHIPPING_USD = 5.75;
 const CABLE_BUNDLE_NOTICE = 'Heads up: the enclosure kit in your cart already includes a USB-C cable. Adding the standalone cable means this order would include 2 cables.';
 const SESSION_MAX_QTY = 10;
 const CHECKOUT_CLIENT_ERROR = "We couldn't start checkout. Please try again, or email support@slatesafe.com.";
@@ -118,6 +121,38 @@ function slatesafeCartHasIds(items, ids) {
 function slatesafeHasEnclosureAndCable(items) {
     return slatesafeCartHasIds(items, ENCLOSURE_KIT_IDS)
         && slatesafeCartHasIds(items, STANDALONE_CABLE_IDS);
+}
+
+function slatesafeCartHasKit(items) {
+    return slatesafeCartHasIds(items, ENCLOSURE_KIT_IDS);
+}
+
+// Empty carts have no estimate. A kit (alone or with cables) is Free.
+// Cable-only is $5.75, matching Stripe Checkout.
+function slatesafeEstimatedShipping(items) {
+    if (!items || !items.length) {
+        return { amount: 0, free: true, empty: true, label: '', detail: '' };
+    }
+    if (slatesafeCartHasKit(items)) {
+        return { amount: 0, free: true, empty: false, label: 'Free', detail: 'Free US shipping' };
+    }
+    return {
+        amount: CABLE_ONLY_SHIPPING_USD,
+        free: false,
+        empty: false,
+        label: '$5.75',
+        detail: '$5.75 US shipping'
+    };
+}
+
+function slatesafeYoutubeId(url) {
+    const match = String(url || '').match(/(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    return match ? match[1] : '';
+}
+
+function slatesafeYoutubeThumb(url) {
+    const id = slatesafeYoutubeId(url);
+    return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
 }
 
 // Quantity stays at least 1. Decrement must not delete a line; Remove does that.
@@ -245,6 +280,10 @@ document.addEventListener('alpine:init', () => {
         checkoutBusy: false,
         checkoutMode: 'payment_links',
         checkoutEndpoint: 'https://slatesafe-checkout-test.slatesafe.workers.dev/',
+        shippingAmount: 0,
+        shippingFree: true,
+        shippingLabel: '',
+        shippingDetail: '',
 
         async init() {
             const settings = slatesafeCheckoutSettings();
@@ -319,6 +358,9 @@ document.addEventListener('alpine:init', () => {
                     };
                     if (item.thumbnailUrl) {
                         mapped.thumbnailUrl = slatesafeMediaUrl(item.thumbnailUrl);
+                    } else if (type === 'EXTERNAL_VIDEO') {
+                        const poster = slatesafeYoutubeThumb(url);
+                        if (poster) mapped.thumbnailUrl = poster;
                     }
                     if (item.previewUrl) {
                         mapped.previewUrl = slatesafeMediaUrl(item.previewUrl);
@@ -461,6 +503,11 @@ document.addEventListener('alpine:init', () => {
             this.cableBundleNotice = (!this.sessionCheckout && slatesafeHasEnclosureAndCable(this.items))
                 ? CABLE_BUNDLE_NOTICE
                 : '';
+            const shipping = slatesafeEstimatedShipping(this.items);
+            this.shippingAmount = shipping.amount;
+            this.shippingFree = shipping.free;
+            this.shippingLabel = shipping.label;
+            this.shippingDetail = shipping.detail;
             this.checkoutUrl = this.getCheckoutUrl();
         },
 
@@ -869,8 +916,11 @@ if (typeof module !== 'undefined' && module.exports) {
         slatesafeCheckoutRequestUrl,
         slatesafeBuyAnalytics,
         slatesafeClearCartIfCheckoutSession,
+        slatesafeEstimatedShipping,
+        slatesafeYoutubeThumb,
         CHECKOUT_CLIENT_ERROR,
         SESSION_MAX_QTY,
-        SLATESAFE_CART_KEY
+        SLATESAFE_CART_KEY,
+        CABLE_ONLY_SHIPPING_USD
     };
 }

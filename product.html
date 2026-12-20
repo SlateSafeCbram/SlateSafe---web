@@ -398,7 +398,41 @@
             <div class="pdp-info">
                 <div class="pdp-heading">
                 <h1 class="text-4xl md:text-5xl font-bold mb-4 text-gray-900 dark:text-white" x-text="productData ? productData.title : ''"></h1>
-                <p class="text-3xl font-bold text-brand-orange mb-6" x-text="displayPrice()"></p>
+                <p class="text-3xl font-bold text-brand-orange mb-2" x-text="displayPrice()"></p>
+                <p class="pdp-shipping-line text-sm font-medium text-gray-900 dark:text-white mb-6" data-kit-shipping x-show="productData && productData.handle === 'tablet-enclosure-kit-samsung-tab-a9'" x-cloak>Free US shipping</p>
+                </div>
+                <div class="pdp-purchase">
+                <!-- Quantity Selector -->
+                <div class="mb-8">
+                    <label for="quantity" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quantity</label>
+                    <input id="quantity" type="number" x-model.number="quantity" min="1" :max="$store.cart.sessionCheckout ? 10 : 1" :readonly="!$store.cart.sessionCheckout" class="w-20 px-4 py-2 bg-gray-50 dark:bg-slate-dark border border-gray-300 dark:border-gray-700 rounded-lg text-center text-gray-900 dark:text-white" :class="$store.cart.sessionCheckout ? '' : 'cursor-not-allowed'">
+                    <p class="pdp-qty-note text-sm text-gray-600 dark:text-gray-400 mt-2" x-show="!$store.cart.sessionCheckout">Additional quantity can be set on the Stripe checkout page.</p>
+                    <p class="pdp-qty-note text-sm text-gray-600 dark:text-gray-400 mt-2" x-show="$store.cart.sessionCheckout" x-cloak>Choose 1 to 10. The cart keeps this quantity.</p>
+                </div>
+                
+                <!-- Buy / Add to Cart -->
+                <div class="mb-8">
+                    <p class="text-center text-red-600 dark:text-red-400 text-sm mb-3" x-show="buyMessage" x-text="buyMessage"></p>
+                    <button type="button"
+                            @click="buyNow()"
+                            class="w-full py-4 bg-brand-orange hover:bg-brand-orange/90 text-white font-bold text-lg rounded-lg transition-colors shadow-lg">
+                        Buy
+                    </button>
+                    <p data-shipping-notice="pdp" hidden class="text-center text-sm font-semibold text-gray-900 dark:text-white mt-4"></p>
+                    <button type="button"
+                            @click="addToCart()"
+                            :disabled="addingToCart"
+                            class="w-full mt-3 py-3 bg-white dark:bg-slate-dark border-2 border-gray-300 dark:border-gray-700 hover:border-brand-orange disabled:opacity-50 disabled:cursor-not-allowed text-gray-900 dark:text-white font-semibold rounded-lg transition-colors">
+                        <span x-show="!addingToCart">Add to Cart</span>
+                        <span x-show="addingToCart" class="flex items-center justify-center">
+                            Adding...
+                        </span>
+                    </button>
+                    <p class="text-center text-gray-900 dark:text-white text-sm font-medium mt-4" data-cable-shipping x-show="productData && productData.handle === 'flat-90-degree-usb-c-ribbon-extension-cable'" x-cloak>Ships $5.75, free with the enclosure kit</p>
+                    <p class="pdp-checkout-note text-center text-gray-600 dark:text-gray-400 text-sm mt-4">
+                        Secure checkout via Stripe. United States shipping only. Sales tax is calculated at checkout.
+                    </p>
+                </div>
                 </div>
                 <div class="pdp-body">
                 <!-- Variant Selector -->
@@ -458,39 +492,6 @@
                             </div>
                         </template>
                     </dl>
-                </div>
-                </div>
-                <div class="pdp-purchase">
-                <!-- Quantity Selector -->
-                <div class="mb-8">
-                    <label for="quantity" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quantity</label>
-                    <input id="quantity" type="number" x-model.number="quantity" min="1" :max="$store.cart.sessionCheckout ? 10 : 1" :readonly="!$store.cart.sessionCheckout" class="w-20 px-4 py-2 bg-gray-50 dark:bg-slate-dark border border-gray-300 dark:border-gray-700 rounded-lg text-center text-gray-900 dark:text-white" :class="$store.cart.sessionCheckout ? '' : 'cursor-not-allowed'">
-                    <p class="text-sm text-gray-600 dark:text-gray-400 mt-2" x-show="!$store.cart.sessionCheckout">Additional quantity can be set on the Stripe checkout page.</p>
-                    <p class="text-sm text-gray-600 dark:text-gray-400 mt-2" x-show="$store.cart.sessionCheckout" x-cloak>Choose 1 to 10. The cart keeps this quantity.</p>
-                </div>
-                
-                <!-- Buy / Add to Cart -->
-                <div class="mb-8">
-                    <p class="text-center text-red-600 dark:text-red-400 text-sm mb-3" x-show="buyMessage" x-text="buyMessage"></p>
-                    <button type="button"
-                            @click="buyNow()"
-                            class="w-full py-4 bg-brand-orange hover:bg-brand-orange/90 text-white font-bold text-lg rounded-lg transition-colors shadow-lg">
-                        Buy
-                    </button>
-                    <p data-shipping-notice="pdp" hidden class="text-center text-sm font-semibold text-gray-900 dark:text-white mt-4"></p>
-                    <button type="button"
-                            @click="addToCart()"
-                            :disabled="addingToCart"
-                            class="w-full mt-3 py-3 bg-white dark:bg-slate-dark border-2 border-gray-300 dark:border-gray-700 hover:border-brand-orange disabled:opacity-50 disabled:cursor-not-allowed text-gray-900 dark:text-white font-semibold rounded-lg transition-colors">
-                        <span x-show="!addingToCart">Add to Cart</span>
-                        <span x-show="addingToCart" class="flex items-center justify-center">
-                            Adding...
-                        </span>
-                    </button>
-                    <p class="text-center text-gray-900 dark:text-white text-sm font-medium mt-4" data-cable-shipping x-show="productData && productData.handle === 'flat-90-degree-usb-c-ribbon-extension-cable'" x-cloak>Ships $5.75, free with the enclosure kit</p>
-                    <p class="text-center text-gray-600 dark:text-gray-400 text-sm mt-4">
-                        Secure checkout via Stripe. United States shipping only. Sales tax is calculated at checkout.
-                    </p>
                 </div>
                 </div>
                 
@@ -679,6 +680,10 @@
                 <div class="flex justify-between items-center mb-4">
                     <span class="text-lg font-semibold text-gray-900 dark:text-white">Subtotal:</span>
                     <span class="text-xl font-bold text-brand-orange" x-text="'$' + $store.cart.total.toFixed(2)"></span>
+                </div>
+                <div class="flex justify-between items-center mb-3" x-show="$store.cart.items.length > 0" data-cart-shipping-row>
+                    <span class="text-base font-medium text-gray-900 dark:text-white">Estimated shipping</span>
+                    <span class="text-base font-semibold text-gray-900 dark:text-white" data-cart-shipping x-text="$store.cart.shippingDetail"></span>
                 </div>
                 <p data-shipping-notice="cart" hidden class="text-sm font-medium leading-snug text-gray-900 dark:text-white mb-4"></p>
                 <button type="button"

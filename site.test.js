@@ -75,6 +75,48 @@ test('cable PDP shipping line matches the policy, JSON-LD, and worker rate', () 
     );
 });
 
+test('kit PDP shows a free US shipping line next to the price', () => {
+    const kit = read(KIT_PDP);
+    const line = kit.match(/<p[^>]*data-kit-shipping[^>]*>([^<]*)<\/p>/);
+    assert.ok(line, 'kit shipping line is static HTML');
+    assert.equal(line[1], 'Free US shipping');
+    assert.equal(/x-show|x-cloak/.test(line[0]), false, 'static kit line renders without JS');
+    const price = kit.indexOf('>$56.00<');
+    const ship = kit.indexOf('data-kit-shipping');
+    const buy = kit.indexOf('@click="buyNow()"');
+    assert.ok(price > 0 && ship > price && buy > ship, 'kit shipping line sits under the price and above Buy');
+    const generic = read('product.html');
+    assert.match(
+        generic,
+        /data-kit-shipping x-show="productData && productData\.handle === 'tablet-enclosure-kit-samsung-tab-a9'"[^>]*>Free US shipping<\/p>/
+    );
+});
+
+test('desktop PDP puts Buy beside the price, before the description', () => {
+    for (const rel of [CABLE_PDP, KIT_PDP, 'product.html']) {
+        const html = read(rel);
+        const heading = html.indexOf('class="pdp-heading"');
+        const purchase = html.indexOf('class="pdp-purchase"');
+        const body = html.indexOf('class="pdp-body"');
+        const buy = html.indexOf('@click="buyNow()"');
+        assert.ok(heading > 0 && purchase > heading && body > purchase, `${rel} order is heading, purchase, body`);
+        assert.ok(buy > purchase && buy < body, `${rel} Buy is in the purchase block above the description`);
+    }
+});
+
+test('cable gallery video thumbnail uses a poster image', () => {
+    const products = JSON.parse(read('products.json')).products;
+    const cable = products.find((product) => product.sku === 'CAB-RA20CM-MF-BLK-V1');
+    const video = (cable.media || []).find((item) => item.type === 'EXTERNAL_VIDEO');
+    assert.ok(video && video.thumbnailUrl, 'cable video has a thumbnailUrl');
+    assert.match(video.thumbnailUrl, /^https:\/\/i\.ytimg\.com\/vi\/kKh0tnXnm_Q\/hqdefault\.jpg$/);
+    for (const rel of [CABLE_PDP, KIT_PDP, 'product.html']) {
+        const html = read(rel);
+        assert.match(html, /item\.thumbnailUrl/, rel);
+        assert.match(html, /gallery-video-play|Play Icon Overlay/, rel);
+    }
+});
+
 const GA_ORIGINS = {
     'script-src': ['https://www.googletagmanager.com'],
     'connect-src': ['https://www.google-analytics.com', 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'],
@@ -160,6 +202,18 @@ test('sticky header offset is applied to scroll anchors', () => {
     const built = read('dist/output.css');
     assert.match(built, /scroll-padding-top:var\(--site-header-offset\)/);
     assert.doesNotMatch(built, /:target[,{]|#contact\{/);
+});
+
+test('mobile catalog selects are 44px and desktop cookie banner leaves the hero CTAs clear', () => {
+    const css = read('src/input.css');
+    assert.match(css, /\.catalog-controls select\s*\{[^}]*min-height:\s*44px/);
+    assert.match(css, /body\.cookie-banner-open \.hero-section/);
+    assert.match(read('cookie-consent.js'), /cookie-banner-open/);
+    assert.match(read('products.html'), /x-model="filterCategory" class="min-h-11/);
+    assert.match(read('products.html'), /x-model="sortBy" class="min-h-11/);
+    const built = read('dist/output.css');
+    assert.match(built, /min-height:44px/);
+    assert.match(built, /cookie-banner-open/);
 });
 
 test('cookie privacy link is a marked 44px target and GA still waits for consent', () => {

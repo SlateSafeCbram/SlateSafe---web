@@ -85,6 +85,7 @@
         {
           "type": "EXTERNAL_VIDEO",
           "url": "https://www.youtube.com/embed/kKh0tnXnm_Q",
+          "thumbnailUrl": "https://i.ytimg.com/vi/kKh0tnXnm_Q/hqdefault.jpg",
           "alt": "USB-C right-angle ribbon cable product video"
         }
       ],
@@ -159,6 +160,7 @@
         {
           "type": "EXTERNAL_VIDEO",
           "url": "https://www.youtube.com/embed/kq2gwY2MTuQ",
+          "thumbnailUrl": "https://i.ytimg.com/vi/kq2gwY2MTuQ/hqdefault.jpg",
           "alt": "Samsung Tab A9+ tablet enclosure kit product video"
         }
       ],

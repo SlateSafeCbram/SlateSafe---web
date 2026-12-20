@@ -366,6 +366,10 @@
                     <span class="text-lg font-semibold text-gray-900 dark:text-white">Subtotal:</span>
                     <span class="text-xl font-bold text-brand-orange" x-text="'$' + $store.cart.total.toFixed(2)"></span>
                 </div>
+                <div class="flex justify-between items-center mb-3" x-show="$store.cart.items.length > 0" data-cart-shipping-row>
+                    <span class="text-base font-medium text-gray-900 dark:text-white">Estimated shipping</span>
+                    <span class="text-base font-semibold text-gray-900 dark:text-white" data-cart-shipping x-text="$store.cart.shippingDetail"></span>
+                </div>
                 <p data-shipping-notice="cart" hidden class="text-sm font-medium leading-snug text-gray-900 dark:text-white mb-4"></p>
                 <button type="button"
                         @click="$store.cart.checkout()"
