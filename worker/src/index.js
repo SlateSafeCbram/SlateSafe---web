@@ -42,8 +42,16 @@ const handler = createCheckoutHandler({
     getStripe
 });
 
+// Local keep-warm for the free-tier cron. No Stripe call and no rate-limiter use.
+export function warmCheckoutIsolate() {
+    return { ok: true };
+}
+
 export default {
     async fetch(request, env) {
         return handler(request, env);
+    },
+    async scheduled() {
+        warmCheckoutIsolate();
     }
 };
