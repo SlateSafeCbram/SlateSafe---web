@@ -442,11 +442,11 @@
                     </p>
                 </div>
                 <div class="cookie-actions flex gap-3 flex-shrink-0">
-                    <button @click="$store.cookieConsent.reject(); bannerOpen = false;"
+                    <button @click="$store.cookieConsent.reject()"
                             class="px-6 py-2 bg-transparent border-2 border-white text-white hover:bg-white/10 rounded-lg transition-colors font-medium">
                         Reject
                     </button>
-                    <button @click="$store.cookieConsent.accept(); bannerOpen = false; if (typeof SlateSafeAnalytics !== 'undefined') SlateSafeAnalytics.init();"
+                    <button @click="$store.cookieConsent.accept(); if (typeof SlateSafeAnalytics !== 'undefined') SlateSafeAnalytics.init();"
                             class="px-6 py-2 bg-brand-orange hover:bg-brand-orange/90 text-white rounded-lg transition-colors font-medium">
                         Accept
                     </button>

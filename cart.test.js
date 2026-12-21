@@ -257,8 +257,15 @@ test('estimated cart shipping matches Stripe: $5.75 cable-only, free with a kit'
         slatesafeEstimatedShipping([
             { sku: 'ENC-SAM-A9-V1' },
             { id: 'CAB-RA20CM-MF-BLK-V1' }
-        ]).detail,
+        ], true).detail,
         'Free US shipping'
+    );
+    assert.equal(
+        slatesafeEstimatedShipping([
+            { sku: 'ENC-SAM-A9-V1' },
+            { id: 'CAB-RA20CM-MF-BLK-V1' }
+        ], false).detail,
+        'Calculated per order'
     );
     const worker = fs.readFileSync(path.join(ROOT, 'worker', 'src', 'checkout.js'), 'utf8');
     assert.match(worker, /display_name: 'Free shipping'/);

@@ -73,6 +73,7 @@
                     }));
                 } catch (e) {
                     console.error('Error saving consent:', e);
+                    syncCookieBannerClass(this.showBanner);
                 }
             },
             

@@ -141,9 +141,20 @@ function slatesafeCartHasKit(items) {
 
 // Empty carts have no estimate. A kit (alone or with cables) is Free.
 // Cable-only is $5.75, matching Stripe Checkout.
-function slatesafeEstimatedShipping(items) {
+// Payment Link checkout cannot combine a kit and cable in one order, so a
+// mixed cart in that mode does not get a single combined shipping estimate.
+function slatesafeEstimatedShipping(items, sessionCheckout) {
     if (!items || !items.length) {
         return { amount: 0, free: true, empty: true, label: '', detail: '' };
+    }
+    if (!sessionCheckout && slatesafeHasEnclosureAndCable(items)) {
+        return {
+            amount: 0,
+            free: false,
+            empty: false,
+            label: '',
+            detail: 'Calculated per order'
+        };
     }
     if (slatesafeCartHasKit(items)) {
         return { amount: 0, free: true, empty: false, label: 'Free', detail: 'Free US shipping' };
@@ -515,7 +526,7 @@ document.addEventListener('alpine:init', () => {
             this.cableBundleNotice = (!this.sessionCheckout && slatesafeHasEnclosureAndCable(this.items))
                 ? CABLE_BUNDLE_NOTICE
                 : '';
-            const shipping = slatesafeEstimatedShipping(this.items);
+            const shipping = slatesafeEstimatedShipping(this.items, this.sessionCheckout);
             this.shippingAmount = shipping.amount;
             this.shippingFree = shipping.free;
             this.shippingLabel = shipping.label;

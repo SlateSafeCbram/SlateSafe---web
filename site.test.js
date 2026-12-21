@@ -225,10 +225,12 @@ test('cookie privacy link is a marked 44px target and GA still waits for consent
         assert.match(html, /class="cookie-privacy [^"]*">Learn more in our Privacy Policy/, rel);
         assert.match(html, /cookieConsent\.accept\(\)/, rel);
         assert.match(html, /SlateSafeAnalytics\.init\(\)/, rel);
+        assert.doesNotMatch(html, /cookieConsent\.(?:accept|reject)\(\);\s*bannerOpen = false/, rel);
     }
     assert.ok(banners >= 9, 'cookie banner is on the public pages that had one');
     assert.match(read('src/input.css'), /\.cookie-privacy\s*\{[^}]*min-height:\s*44px/);
     assert.match(read('analytics.js'), /hasConsented/);
+    assert.match(read('cookie-consent.js'), /catch \(e\) \{[\s\S]*syncCookieBannerClass\(this\.showBanner\)/);
 });
 
 test('PDP galleries use generated thumbs and do not lazy-load the visible hero', () => {
