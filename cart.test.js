@@ -13,12 +13,15 @@ const {
     slatesafeCheckoutRequestUrl,
     slatesafeBuyAnalytics,
     slatesafeClearCartIfCheckoutSession,
+    slatesafeEstimatedShipping,
+    slatesafeYoutubeThumb,
     slatesafeRepeatedCheckout,
     slatesafeCheckoutFailureMessage,
     CHECKOUT_CLIENT_ERROR,
     CHECKOUT_RATE_LIMIT_MESSAGE,
     SLATESAFE_CART_KEY,
-    SESSION_MAX_QTY
+    SESSION_MAX_QTY,
+    CABLE_ONLY_SHIPPING_USD
 } = require('./cart');
 
 const ROOT = __dirname;
@@ -237,6 +240,40 @@ test('checkout failure copy points buyers to support', () => {
     assert.match(worker, /Unable to start checkout\./);
 });
 
+test('estimated cart shipping matches Stripe: $5.75 cable-only, free with a kit', () => {
+    assert.equal(CABLE_ONLY_SHIPPING_USD, 5.75);
+    assert.deepEqual(slatesafeEstimatedShipping([]), {
+        amount: 0, free: true, empty: true, label: '', detail: ''
+    });
+    assert.deepEqual(
+        slatesafeEstimatedShipping([{ sku: 'CAB-RA20CM-MF-BLK-V1', handle: 'flat-90-degree-usb-c-ribbon-extension-cable' }]),
+        { amount: 5.75, free: false, empty: false, label: '$5.75', detail: '$5.75 US shipping' }
+    );
+    assert.deepEqual(
+        slatesafeEstimatedShipping([{ sku: 'ENC-SAM-A9-V1', handle: 'tablet-enclosure-kit-samsung-tab-a9' }]),
+        { amount: 0, free: true, empty: false, label: 'Free', detail: 'Free US shipping' }
+    );
+    assert.equal(
+        slatesafeEstimatedShipping([
+            { sku: 'ENC-SAM-A9-V1' },
+            { id: 'CAB-RA20CM-MF-BLK-V1' }
+        ], true).detail,
+        'Free US shipping'
+    );
+    assert.equal(
+        slatesafeEstimatedShipping([
+            { sku: 'ENC-SAM-A9-V1' },
+            { id: 'CAB-RA20CM-MF-BLK-V1' }
+        ], false).detail,
+        'Calculated per order'
+    );
+    const worker = fs.readFileSync(path.join(ROOT, 'worker', 'src', 'checkout.js'), 'utf8');
+    assert.match(worker, /display_name: 'Free shipping'/);
+    assert.match(worker, /amount: 575, currency: 'usd'/);
+    assert.equal(slatesafeYoutubeThumb('https://www.youtube.com/embed/kKh0tnXnm_Q'), 'https://i.ytimg.com/vi/kKh0tnXnm_Q/hqdefault.jpg');
+    assert.equal(slatesafeYoutubeThumb('https://example.com/video'), '');
+});
+
 test('a second checkout click while busy is ignored', () => {
     assert.deepEqual(slatesafeRepeatedCheckout(true), { pending: true });
     assert.equal(slatesafeRepeatedCheckout(false), null);
@@ -298,6 +335,9 @@ test('cart drawers show line totals, stop at 10, and mention kit shipping', () =
             rel
         );
         assert.match(html, /\$store\.cart\.linePriceLabel\(item\)/, rel);
+        assert.match(html, /data-cart-shipping-row/, rel);
+        assert.match(html, /Estimated shipping/, rel);
+        assert.match(html, /\$store\.cart\.shippingDetail/, rel);
     }
 });
 

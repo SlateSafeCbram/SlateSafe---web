@@ -2,6 +2,11 @@
 (function() {
     const CONSENT_KEY = 'slatesafe_cookie_consent';
     const CONSENT_EXPIRY_DAYS = 365;
+
+    function syncCookieBannerClass(show) {
+        if (typeof document === 'undefined' || !document.body) return;
+        document.body.classList.toggle('cookie-banner-open', !!show);
+    }
     
     // Initialize cookie consent store
     document.addEventListener('alpine:init', () => {
@@ -17,9 +22,11 @@
                     this.consented = savedConsent.consented;
                     this.consentType = savedConsent.type;
                     this.showBanner = false;
+                    syncCookieBannerClass(false);
                 } else {
                     // No consent saved, show banner
                     this.showBanner = true;
+                    syncCookieBannerClass(true);
                 }
             },
             
@@ -58,6 +65,7 @@
                     this.consented = consented;
                     this.consentType = type;
                     this.showBanner = false;
+                    syncCookieBannerClass(false);
                     
                     // Trigger consent change event
                     window.dispatchEvent(new CustomEvent('cookieConsentChanged', { 
@@ -65,6 +73,7 @@
                     }));
                 } catch (e) {
                     console.error('Error saving consent:', e);
+                    syncCookieBannerClass(this.showBanner);
                 }
             },
             
@@ -82,6 +91,7 @@
             
             showBannerAgain() {
                 this.showBanner = true;
+                syncCookieBannerClass(true);
             },
             
             clearConsent() {
@@ -89,6 +99,7 @@
                 this.consented = false;
                 this.consentType = null;
                 this.showBanner = true;
+                syncCookieBannerClass(true);
             }
         });
     });
